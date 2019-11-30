@@ -41,6 +41,21 @@ def _function_id(num_frames_up):
     return '%d %s' % (co.co_firstlineno, co.co_name)
 
 
+def execfile(filepath, mod=None):
+    # module name isn't used or added to 'sys.modules'.
+    # passing in 'mod' allows re-execution without having to reload.
+
+    import importlib.util
+    mod_spec = importlib.util.spec_from_file_location("__main__", filepath)
+    if mod is None:
+        mod = importlib.util.module_from_spec(mod_spec)
+    mod_spec.loader.exec_module(mod)
+    return mod
+
+
+# ------------------------------------------------------------------------------
+# Formatting Utilities
+
 def apply_comment_force_newline(root):
     # Special calculation for lines with comments on same line,
     # don't merge these lines since it would make it seem as if
@@ -112,7 +127,7 @@ def apply_relaxed_wrap_when_multiple_args(node_parent):
         apply_relaxed_wrap(node_parent)
 
 
-def apply_rules(node_parent):
+def apply_rules(defs, node_parent):
 
     # Optional
     if node_parent.nodes_only_code:
@@ -127,31 +142,31 @@ def apply_rules(node_parent):
             if node.data in {'and', 'or'}:
                 node_parent.index_wrap_hint = 1
             elif node.data in {
-                    'add-hook',
-                    'add-to-list',
-                    'apply',
-                    'catch',
-                    'condition-case',
-                    'custom-theme-set-faces',
-                    'declare',
-                    'defadvice',
-                    'defalias',
-                    'defclass',
-                    'defconst',
-                    'defface',
-                    'define-minor-mode',
-                    'defparameter',
-                    'defstruct',
-                    'defsubst',
-                    'defvar',
-                    'dolist',
-                    'evil-leader/set-key',
-                    'global-set-key',
-                    'pcase',
-                    'pcase-let',
-                    'pcase-let*',
-                    'with-current-buffer',
-                    'with-eval-after-load',
+                    # 'add-hook',
+                    # 'add-to-list',
+                    # 'apply',
+                    # 'catch',
+                    # 'condition-case',
+                    # 'custom-theme-set-faces',
+                    # 'declare',
+                    # 'defadvice',
+                    # 'defalias',
+                    # 'defclass',
+                    # 'defconst',
+                    # 'defface',
+                    # 'define-minor-mode',
+                    # 'defparameter',
+                    # 'defstruct',
+                    # 'defsubst',
+                    # 'defvar',
+                    # 'dolist',
+                    # 'evil-leader/set-key',
+                    # 'global-set-key',
+                    # 'pcase',
+                    # 'pcase-let',
+                    # 'pcase-let*',
+                    # 'with-current-buffer',
+                    # 'with-eval-after-load',
             }:
                 node_parent.index_wrap_hint = 2
 
@@ -223,10 +238,23 @@ def apply_rules(node_parent):
                             subnode.force_newline = True
                             i = 0
                         i += 1
+            else:
+                # First lookup built-in definitions, if they exist.
+                if defs is not None:
+                    # print(dir(defs))
+                    arity_min, arity_max = defs.fn_arity.get(node.data, (None, None))
+                    if arity_min is not None:
+                        # First symbol counts for 1.
+                        node_parent.index_wrap_hint = 1 + arity_min
+                        # if arity_max in {defs.unevalled, defs.many}:
+                        # if arity_max == defs.unevalled:
+                            # apply_relaxed_wrap_when_multiple_args(node_parent)
+                    else:
+                        print("Missing:", node.data)
 
     for node in node_parent.nodes_only_code:
         if isinstance(node, NdSexp):
-            apply_rules(node)
+            apply_rules(defs, node)
         if node.force_newline:
             node_parent.force_newline = True
 
@@ -303,6 +331,7 @@ FormatConfig = namedtuple(
         'use_trailing_parens',
         'fill_column',
         'empty_lines',
+        'defs',
     ),
 )
 del namedtuple
@@ -911,7 +940,7 @@ def parse_file(cfg, fh):
     apply_comment_force_newline(root)
 
     if USE_WRAP_LINES:
-        apply_rules(root)
+        apply_rules(cfg.defs, root)
 
         apply_pre_indent(cfg, root, 0)
 
@@ -960,6 +989,16 @@ def argparse_create():
     )
 
     parser = argparse.ArgumentParser(description=usage_text, epilog=epilog)
+
+    parser.add_argument(
+        '--fmt-defs',
+        dest='fmt_defs',
+        metavar='FILE',
+        default='',
+        type=str,
+        required=False,
+        help='Definitions (internal use, this is written by Emacs).',
+    )
 
     parser.add_argument(
         '--quiet',
@@ -1026,10 +1065,16 @@ def main():
         sys.stderr.write('The \'--stdin\' argument can only output to a single file {!r}\n'.format(args.files))
         sys.exit(1)
 
+    if args.fmt_defs:
+        defs = execfile(args.fmt_defs)
+    else:
+        defs = None
+
     cfg = FormatConfig(
         use_trailing_parens=args.fmt_use_trailing_parens,
         fill_column=args.fmt_fill_column,
         empty_lines=args.fmt_empty_lines,
+        defs=defs,
     )
 
     for filepath in args.files:

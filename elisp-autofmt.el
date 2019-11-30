@@ -59,8 +59,49 @@
       (temp-buffer (generate-new-buffer " *lisp_fmt-format-temp*"))
       ;; Use for format output or stderr in the case of failure.
       (temp-file (make-temp-file "lisp_fmt-format" nil ".el"))
+      ;; (temp-file-cfg (make-temp-file "lisp_fmt-config" nil ".json"))
+      (temp-file-cfg "/tmp/cfg.py")
       ;; Always use ‘utf-8-unix’ and ignore the buffer coding system.
       (default-process-coding-system '(utf-8-unix . utf-8-unix)))
+
+    ;; Write a config file.
+    (with-temp-file temp-file-cfg
+      (insert
+        ;; Declare singletons.
+        "many = object()\n"
+        ;; For our purposes this is the same as many.
+        "unevalled = object()\n"
+        ;; Declare it as a variable so it can be imported.
+        "fn_arity = {\n")
+      (mapatoms
+        (lambda (x)
+          (when
+            (and
+              ;; Does x name a function?
+              (fboundp x)
+              ;; Extra check.
+              (or (functionp x) (macrop x))
+              ;; Is it non-interactive?
+              (not (commandp (symbol-function x)))
+              ;; Is it built-in?
+              ;; (symbol-function x)
+              ;; (subrp (symbol-function x))
+              ;;
+              )
+            ;; (message "%S %s" (fboundp x) (symbol-name x))
+            (let ((arity (condition-case err (func-arity x) (error nil))))
+              (when arity
+                (let
+                  (
+                    (arity-min (car arity))
+                    (arity-max (cdr arity)))
+                  (insert
+                    ;; Key.
+                    "r\"\"\"" (symbol-name x) "\"\"\": "
+                    ;; Value.
+                    (format "(%S, %S),\n" arity-min arity-max))))))))
+      (insert "}"))
+
     (condition-case err
       (unwind-protect
         (let
@@ -78,6 +119,8 @@
                     "--quiet"
                     ;; Don't use the file, use the stdin instead.
                     "--stdin"
+                    ;; xxx.
+                    ,(format "--fmt-defs=%s" temp-file-cfg)
                     ;; Follow the 'fill-column' setting.
                     ,(format "--fmt-fill-column=%d" fill-column)
                     ,(format "--fmt-empty-lines=%d" elisp-autofmt-empty-line-max)
@@ -113,6 +156,7 @@
 
     ;; Cleanup.
     (delete-file temp-file)
+    ;; (delete-file temp-file-cfg)
     (when (buffer-name temp-buffer)
       (kill-buffer temp-buffer))))
 
