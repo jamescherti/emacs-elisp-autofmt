@@ -48,58 +48,283 @@ Can be slow!"
   "The Python binary to call when running auto-formatting."
   :type 'string)
 
+(defcustom elisp-autofmt-cache-packages-default
+  ;; (list "custom" "subr")
+  nil
+  "Packages to load by default (without being explicitly required)."
+  :type '(repeat string))
+
+(defcustom elisp-autofmt-ignore-autoload-packages
+  (list
+    "babel"
+    "gnus-fun"
+    "gnus-xmas"
+    "mailcrypt"
+    "mc-toplev"
+    "message"
+    "messagexmas"
+    "mh-tool-bar"
+    "nnimap"
+    "vcard")
+  "Packages to load by default (without being explicitly required)."
+  :type '(repeat string))
+
+(defcustom elisp-autofmt-cache-directory
+  (file-name-concat (locate-user-emacs-file ".cache" ".cache") "elisp-autofmt")
+  "The directory to store cache data."
+  :type 'string)
+
+
 ;; Internal variables.
 
 ;; Run this command to format.
 (defvar elisp-autofmt--bin)
 (setq elisp-autofmt--bin (file-name-sans-extension load-file-name))
 
+(defconst elisp-autofmt--this-file load-file-name)
+
+
+;; ---------------------------------------------------------------------------
+;; Internal Introspection / Cache Functions
+
+;; For `find-library-name'.
+(require 'find-func)
+;; For `file-loadhist-lookup'.
+(require 'loadhist)
+;; For `find-lisp-object-file-name'.
+;; (require 'help-fns)
+
+(defun elisp-autofmt--cache-api-val-as-str (val)
+  (cond
+    ((symbolp val)
+      (concat "\"" (symbol-name val) "\""))
+    (t
+      (number-to-string val))))
+
+(defun elisp-autofmt--cache-api-file-is-older-list (file-test file-list)
+  "Return t when FILE-TEST is older than any files in FILE-LIST."
+  (catch 'result
+    (let ((file-test-time (file-attribute-modification-time (file-attributes file-test))))
+      (dolist (file-new file-list)
+        (when
+          (time-less-p
+            file-test-time
+            (file-attribute-modification-time (file-attributes file-new)))
+          (throw 'result t)))
+      nil)))
+
+(defun elisp-autofmt--cache-api-file-is-older (file-test &rest file-list)
+  "Return t when FILE-TEST is older than any files in FILE-LIST."
+  (elisp-autofmt--cache-api-file-is-older-list file-test file-list))
+
+(defun elisp-autofmt--cache-api-encode-name (filename)
+  "Return the cache name in CACHE-DIR from FILENAME."
+  (concat (url-hexify-string filename) ".json"))
+
+(defun elisp-autofmt--cache-api-directory-ensure ()
+  (unless (file-directory-p elisp-autofmt-cache-directory)
+    (make-directory elisp-autofmt-cache-directory t)))
+
+(defun elisp-autofmt--cache-api-insert-function-to-file (sym-id sym-ty arity)
+  "Insert JSON data from SYM-ID and ARITY."
+  ;; `arity' is an argument because built-in functions use different logic.
+
+  (insert "\"" (string-replace "\\" "\\\\" (symbol-name sym-id)) "\": ")
+  (insert
+    "["
+    (concat "\"" (symbol-name sym-ty) "\"")
+    ", "
+    (elisp-autofmt--cache-api-val-as-str (car arity))
+    ", "
+    (elisp-autofmt--cache-api-val-as-str (cdr arity))
+    "],\n"))
+
+(defun printf (&rest args) (princ (apply #'format args) #'external-debugging-output))
+
+(defun elisp-autofmt--fn-type (sym-id)
+  "Return the type of function SYM-ID or nil."
+  (cond
+    ((functionp sym-id)
+      'func)
+    ((macrop sym-id)
+      'macro)
+    ((special-form-p sym-id)
+      'special)
+    (t
+      nil)))
+
+(defun elisp-autofmt--cache-api-generate (filepath)
+  (with-temp-buffer
+    (insert "{\n")
+    (insert "\"functions\": {\n")
+    (mapatoms
+      (lambda (sym-id)
+        (let ((sym-fn (symbol-function sym-id)))
+          (when sym-fn
+            (let
+              (
+                (auto-load-pkg (and (autoloadp sym-fn) (cadr sym-fn)))
+                (sym-ty (elisp-autofmt--fn-type sym-id)))
+
+              (when
+                (and
+                  sym-ty
+                  ;; Is it non-interactive?
+                  ;; (not (commandp (symbol-function sym-id)))
+                  ;; Is it built-in? (speeds up accessing the file-path which is slow).
+                  (subrp sym-fn)
+                  (or
+                    (null auto-load-pkg)
+                    (not (member auto-load-pkg elisp-autofmt-ignore-autoload-packages))))
+                ;; (autoload sym-id)
+
+                ;; Note that we could check for C-source only using.
+                ;; (find-lisp-object-file-name sym-id sym-fn)
+
+                (when t
+                  ;; (eq file 'C-source)
+                  (elisp-autofmt--cache-api-insert-function-to-file
+                    sym-id sym-ty
+                    (cond
+                      ((subrp sym-fn)
+                        (subr-arity sym-fn))
+                      (t
+                        (func-arity sym-id)))))))))))
+    ;; Remove trailing comma (tsk).
+    (delete-region (- (point) 2) (- (point) 1))
+    (insert "}\n") ;; "functions".
+    (insert "}\n")
+    (write-region nil nil filepath nil 0)))
+
+(defun elisp-autofmt--cache-api-generate-for-package (filepath package-id skip-require)
+  (let ((package-sym (intern package-id)))
+    (when
+      (cond
+        (skip-require
+          t)
+        ((with-demoted-errors "%S" (require package-sym) t)
+          t)
+        (t
+          (message "Unable to load %s" package-id)
+          nil))
+
+      ;; Ensure the cache is newer than it's source.
+      (with-temp-buffer
+        (insert "{\n")
+        ;; Allow for other kinds of data in these files in the future.
+        (insert "\"functions\": {\n")
+        (let ((defs (file-loadhist-lookup package-id)))
+          (while defs
+            (let ((n (pop defs)))
+              (when (consp n)
+                (pcase-let ((`(,sym-ty-xx . ,sym-id) n))
+                  (let ((sym-ty (elisp-autofmt--fn-type sym-id)))
+                    (when sym-ty
+                      (elisp-autofmt--cache-api-insert-function-to-file
+                        sym-id
+                        sym-ty
+                        (func-arity sym-id))))))))
+          ;; )
+          ;; Remove trailing comma (tsk).
+          (delete-region (- (point) 2) (- (point) 1))
+          (insert "}\n") ;; "functions".
+          (insert "}\n")
+          (write-region nil nil filepath nil 0))))))
+
+;; env ELISP_AUTOFMT_OUTPUT=/tmp/out.json emacs --batch -l elisp-autofmt.el -f emacs-autofmt-gen-builtin-defs
+;; env ELISP_AUTOFMT_OUTPUT=/tmp/out.json ELISP_AUTOFMT_PACKAGE=subr-x emacs --batch -l elisp-autofmt.el -f emacs-autofmt-gen-package-defs
+(defun emacs-autofmt-gen-builtin-defs ()
+  (elisp-autofmt--cache-api-generate (getenv "ELISP_AUTOFMT_OUTPUT")))
+
+(defun emacs-autofmt-gen-package-defs ()
+  (elisp-autofmt--cache-api-generate-for-package
+    (getenv "ELISP_AUTOFMT_OUTPUT")
+    (getenv "ELISP_AUTOFMT_PACKAGE")
+    t))
+
+(defun elisp-autofmt--cache-api-ensure-cache-for-emacs (use-external-emacs)
+  "XX."
+  (let*
+    (
+      ;; Emacs binary location.
+      (filename (expand-file-name invocation-name invocation-directory))
+      (filename-cache-name-only (elisp-autofmt--cache-api-encode-name filename))
+      (filename-cache-name-full
+        (file-name-concat elisp-autofmt-cache-directory filename-cache-name-only)))
+    (when
+      (or
+        (not (file-exists-p filename-cache-name-full))
+        (elisp-autofmt--cache-api-file-is-older filename-cache-name-full filename))
+
+      (cond
+        (use-external-emacs
+          (let
+            (
+              (process-environment
+                (cons
+                  (concat "ELISP_AUTOFMT_OUTPUT=" filename-cache-name-full)
+                  process-environment)))
+            (call-process
+              filename
+              nil
+              nil
+              nil
+
+              ;; args.
+              "--batch"
+              "-l"
+              elisp-autofmt--this-file
+              "--eval"
+              "-f"
+              "emacs-autofmt-gen-builtin-defs")))
+        (t
+          (elisp-autofmt--cache-api-generate filename-cache-name-full))))
+    filename-cache-name-only))
+
+(defun elisp-autofmt--cache-api-ensure-cache-for-package (package-id skip-require)
+  "Ensure cache for PACKAGE-ID is up to date in CACHE-DIR."
+  (let ((package-sym (intern package-id)))
+
+    (when
+      (cond
+        (skip-require
+          t)
+        ((with-demoted-errors "%S" (require package-sym) t)
+          t)
+        (t
+          (message "Unable to load %s" package-id)
+          nil))
+
+      (let*
+        (
+          (filename (find-library-name package-id))
+          (filename-cache-name-only (elisp-autofmt--cache-api-encode-name filename))
+          (filename-cache-name-full
+            (file-name-concat elisp-autofmt-cache-directory filename-cache-name-only)))
+
+        ;; Ensure the cache is newer than it's source.
+        (when
+          (or
+            (not (file-exists-p filename-cache-name-full))
+            (elisp-autofmt--cache-api-file-is-older filename-cache-name-full filename))
+          (elisp-autofmt--cache-api-generate-for-package
+            (filename-cache-name-full package-id skip-require)))
+        filename-cache-name-only))))
+
+(defun elisp-autofmt--cache-api-cache-update ()
+  "Ensure packages are up to date."
+  (elisp-autofmt--cache-api-directory-ensure)
+  (let ((cache-files (list)))
+    (push (elisp-autofmt--cache-api-ensure-cache-for-emacs t) cache-files)
+    (dolist (package-id elisp-autofmt-cache-packages-default)
+      (push (elisp-autofmt--cache-api-ensure-cache-for-package package-id t) cache-files))
+    cache-files))
+
+;; (toggle-debug-on-error)
+;; (elisp-autofmt--cache-api-cache-update)
 
 ;; ---------------------------------------------------------------------------
 ;; Internal Functions
-
-(defun elisp-autofmt--generate-defs (temp-file-cfg)
-  "Generate a definition list at path TEMP-FILE-CFG."
-  (with-temp-file temp-file-cfg
-    (insert
-      ;; Declare singletons.
-      "many = object()\n"
-      ;; For our purposes this is the same as many.
-      "unevalled = object()\n"
-      ;; Declare it as a variable so it can be imported.
-      "fn_arity = {\n")
-    (mapatoms
-      (lambda (x)
-        (when
-          (and
-            ;; Does x name a function?
-            (fboundp x)
-            ;; Extra check.
-            (or (functionp x) (macrop x))
-            ;; Is it non-interactive?
-            (not (commandp (symbol-function x)))
-            ;; Is it built-in?
-            ;; (symbol-function x)
-            ;; (subrp (symbol-function x))
-            )
-          ;; (message "%S %s" (fboundp x) (symbol-name x))
-          (let
-            (
-              (arity
-                (condition-case _err
-                  (func-arity x)
-                  (error nil))))
-            (when arity
-              (let
-                (
-                  (arity-min (car arity))
-                  (arity-max (cdr arity)))
-                (insert
-                  ;; Key.
-                  "r\"\"\"" (symbol-name x) "\"\"\": "
-                  ;; Value.
-                  (format "(%S, %S),\n" arity-min arity-max))))))))
-    (insert "}")))
 
 (defun elisp-autofmt--region-impl (stdout-buffer stderr-buffer &optional assume-file-name)
   "Auto format the current region using temporary STDOUT-BUFFER & STDERR-BUFFER.
@@ -122,10 +347,11 @@ Optional argument ASSUME-FILE-NAME overrides the file name used for this buffer.
       (stderr-as-string nil)
       (sentinel-called nil)
 
-      (temp-file-cfg
+      ;; Cache files.
+      (cache-defs
         (cond
           (elisp-autofmt-use-function-defs
-            (make-temp-file "elisp-autofmt_defs" nil ".py"))
+            (elisp-autofmt--cache-api-cache-update))
           (t
             nil)))
 
@@ -149,13 +375,13 @@ Optional argument ASSUME-FILE-NAME overrides the file name used for this buffer.
           ;; Optionally read in definitions.
           (cond
             (elisp-autofmt-use-function-defs
-              (list (format "--fmt-defs=%s" temp-file-cfg)))
+              (list
+                (concat
+                  "--fmt-defs-dir="
+                  (convert-standard-filename (expand-file-name elisp-autofmt-cache-directory)))
+                (concat "--fmt-defs=" (mapconcat 'identity cache-defs ":"))))
             (t
               (list))))))
-
-    ;; Write a configuration file.
-    (when elisp-autofmt-use-function-defs
-      (setq (elisp-autofmt--generate-defs)))
 
     (let
       (
@@ -199,11 +425,7 @@ Optional argument ASSUME-FILE-NAME overrides the file name used for this buffer.
               exit-code)
             nil)
           (t
-            (replace-buffer-contents stdout-buffer)))))
-
-    ;; Cleanup.
-    (when elisp-autofmt-use-function-defs
-      (delete-file temp-file-cfg))))
+            (replace-buffer-contents stdout-buffer)))))))
 
 (defun elisp-autofmt--region (&optional assume-file-name)
   "Auto format the current region.

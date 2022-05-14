@@ -186,27 +186,35 @@ def parse_local_defs(defs: Defs, node_parent: NdSexp) -> None:
     if node_parent.nodes_only_code and node_parent.bracket_open == '(':
         node = node_parent.nodes[0]
         if isinstance(node, NdSymbol):
+            symbol_type = None
             if node.data in {
-                    'defmacro',
                     'defsubst',
                     'defun',
                     'iter-defun',
             }:
-                # Sanity check, should never fail.
-                if len(node_parent.nodes) >= 3:
-                    node_symbol = node_parent.nodes[1]
-                    node_args = node_parent.nodes[2]
-                    if isinstance(node_symbol, NdSymbol) and isinstance(node_args, NdSexp):
-                        symbol = node_symbol.data
-                        arg_index = -1
-                        for i, node_arg in enumerate(node_args.nodes_only_code):
-                            if isinstance(node_arg, NdSymbol):
-                                if node_arg.data in {'&rest', '&optional'}:
-                                    arg_index = i
-                                    break
-                        if arg_index != -1:
-                            # The second value is currently unused (max arguments).
-                            defs.fn_arity[symbol] = (arg_index, None)
+                symbol_type = 'func'
+            elif node.data in {
+                    'defmacro',
+            }:
+                symbol_type = 'macro'
+            else:
+                return
+
+            # Sanity check, should never fail.
+            if len(node_parent.nodes) >= 3:
+                node_symbol = node_parent.nodes[1]
+                node_args = node_parent.nodes[2]
+                if isinstance(node_symbol, NdSymbol) and isinstance(node_args, NdSexp):
+                    symbol = node_symbol.data
+                    arg_index = -1
+                    for i, node_arg in enumerate(node_args.nodes_only_code):
+                        if isinstance(node_arg, NdSymbol):
+                            if node_arg.data in {'&rest', '&optional'}:
+                                arg_index = i
+                                break
+                    if arg_index != -1:
+                        # The second value is currently unused (max arguments).
+                        defs.fn_arity[symbol] = (symbol_type, arg_index, None)
 
     for node in node_parent.nodes_only_code:
         if isinstance(node, NdSexp):
@@ -230,44 +238,44 @@ def apply_rules(defs: Defs, node_parent: NdSexp) -> None:
             if node.data in {'and', 'or'}:
                 node_parent.index_wrap_hint = 1
             elif node.data in {
-                    'with-auto-compression-mode',
-                    'with-temp-buffer',
+                    # 'with-auto-compression-mode',
+                    # 'with-temp-buffer',
             }:
                 node_parent.index_wrap_hint = 1
                 node_parent.wrap_all_or_nothing_hint = True
             elif node.data in {
-                    'add-hook',
-                    'add-to-list',
-                    'advice-add',
-                    'advice-remove',
-                    'apply',
-                    'catch',
-                    'custom-theme-set-faces',
-                    'declare',
-                    'defadvice',
-                    'defalias',
-                    'defclass',
-                    'defconst',
-                    'defface',
-                    'define-minor-mode',
-                    'defparameter',
-                    'defstruct',
-                    'evil-leader/set-key',
-                    'global-set-key',
-                    'setcar',
-                    'setcdr',
+                    # 'add-hook',
+                    # 'add-to-list',
+                    # 'advice-add',
+                    # 'advice-remove',
+                    # 'apply',
+                    # 'catch',
+                    # 'custom-theme-set-faces',
+                    # 'declare',
+                    # 'defadvice',
+                    # 'defalias',
+                    # 'defclass',
+                    # 'defconst',
+                    # 'defface',
+                    # 'define-minor-mode',
+                    # 'defparameter',
+                    # 'defstruct',
+                    # 'evil-leader/set-key',
+                    # 'global-set-key',
+                    # 'setcar',
+                    # 'setcdr',
             }:
                 node_parent.index_wrap_hint = 2
 
             elif node.data in {
-                    'with-current-buffer',
-                    'with-demoted-errors',
-                    'with-eval-after-load',
-                    'with-selected-frame',
-                    'with-selected-window',
-                    'with-syntax-table',
-                    'with-temp-file',
-                    'with-timeout',
+                    # 'with-current-buffer',
+                    # 'with-demoted-errors',
+                    # 'with-eval-after-load',
+                    # 'with-selected-frame',
+                    # 'with-selected-window',
+                    # 'with-syntax-table',
+                    # 'with-temp-file',
+                    # 'with-timeout',
             }:
                 node_parent.index_wrap_hint = 2
                 node_parent.wrap_all_or_nothing_hint = True
@@ -290,12 +298,12 @@ def apply_rules(defs: Defs, node_parent: NdSexp) -> None:
                 node_parent.wrap_all_or_nothing_hint = True
 
             elif node.data in {
-                    'cl-destructuring-bind',
-                    'defcustom',
-                    'defgroup',
-                    'define-key',
-                    'defvar',
-                    'defvar-local',
+                    # 'cl-destructuring-bind',
+                    # 'defcustom',
+                    # 'defgroup',
+                    # 'define-key',
+                    # 'defvar',
+                    # 'defvar-local',
             }:
                 node_parent.index_wrap_hint = 3
 
@@ -306,15 +314,15 @@ def apply_rules(defs: Defs, node_parent: NdSexp) -> None:
                 node_parent.index_wrap_hint = 2
                 apply_relaxed_wrap(node_parent)
             elif node.data in {
-                    'condition-case',
-                    'condition-case-unless-debug',
-                    'delete',
-                    'dolist',
-                    'dotimes',
-                    'unless',
-                    'use-package',
-                    'when',
-                    'while',
+                    # 'condition-case',
+                    # 'condition-case-unless-debug',
+                    # 'delete',
+                    # 'dolist',
+                    # 'dotimes',
+                    # 'unless',
+                    # 'use-package',
+                    # 'when',
+                    # 'while',
             }:
                 node_parent.index_wrap_hint = 2
                 apply_relaxed_wrap(node_parent)
@@ -322,11 +330,11 @@ def apply_rules(defs: Defs, node_parent: NdSexp) -> None:
                 node_parent.index_wrap_hint = 1
                 apply_relaxed_wrap(node_parent)
             elif node.data in {
-                    'eval-when-compile',
-                    'save-excursion',
-                    'save-match-data',
-                    'save-restriction',
-                    'save-window-excursion',
+                    # 'eval-when-compile',
+                    # 'save-excursion',
+                    # 'save-match-data',
+                    # 'save-restriction',
+                    # 'save-window-excursion',
             }:
                 apply_relaxed_wrap_when_multiple_args(node_parent)
             elif node.data in {
@@ -374,11 +382,11 @@ def apply_rules(defs: Defs, node_parent: NdSexp) -> None:
                     else:
                         apply_relaxed_wrap_when_multiple_args(node_parent)
             elif node.data in {
-                    'fset',
-                    'setf',
-                    'setq',
-                    'setq-default',
-                    'setq-local',
+                    # 'fset',
+                    # 'setf',
+                    # 'setq',
+                    # 'setq-default',
+                    # 'setq-local',
             }:
                 node_parent.index_wrap_hint = 2
                 if len(node_parent.nodes_only_code) > 3:
@@ -391,13 +399,17 @@ def apply_rules(defs: Defs, node_parent: NdSexp) -> None:
                         i += 1
             else:
                 # First lookup built-in definitions, if they exist.
-                arity_min, arity_max = defs.fn_arity.get(node.data, (None, None))
+                symbol_type, arity_min, arity_max = defs.fn_arity.get(node.data, ("", None, None))
                 if arity_min is not None:
                     # First symbol counts for 1.
                     node_parent.index_wrap_hint = 1 + arity_min
-                else:
-                    if defs._is_complete:
-                        sys.stderr.write('Missing: {:s}\n'.format(node.data))
+                    if arity_max in {"many", "unevalled"} and arity_min != 0:
+                        apply_relaxed_wrap(node_parent)
+                        # apply_relaxed_wrap_when_multiple_args(node_parent)
+
+                # else:
+                #     if defs._is_complete:
+                #         sys.stderr.write('Missing: {:s}\n'.format(node.data))
 
     for node in node_parent.nodes_only_code:
         if isinstance(node, NdSexp):
@@ -501,12 +513,23 @@ class Defs:
     def __init__(
             self,
             *,
-            fn_arity: Dict[str, Tuple[Optional[int], Optional[int]]],
+            fn_arity: Dict[str, Tuple[str, Optional[int], Optional[int]]],
             is_complete: bool,
     ):
         self.fn_arity = fn_arity
         self._is_complete = is_complete
         self._has_local: bool = False
+
+    @staticmethod
+    def from_json_files(fmt_defs):
+        import json
+        functions = {}
+        for filepath in fmt_defs:
+            with open(filepath, 'r', encoding='utf-8') as fh:
+                fh_as_json = json.load(fh)
+                functions.update(fh_as_json["functions"])
+
+        return Defs(fn_arity=functions, is_complete=True)
 
 
 class WriteCtx:
@@ -1391,6 +1414,16 @@ def argparse_create() -> argparse.ArgumentParser:
 
     parser = argparse.ArgumentParser(description=usage_text, epilog=epilog)
 
+
+    parser.add_argument(
+        '--fmt-defs-dir',
+        dest='fmt_defs_dir',
+        metavar='DIR',
+        default='',
+        type=str,
+        required=False,
+        help='Directory used for storing definitions.',
+    )
     parser.add_argument(
         '--fmt-defs',
         dest='fmt_defs',
@@ -1398,7 +1431,10 @@ def argparse_create() -> argparse.ArgumentParser:
         default='',
         type=str,
         required=False,
-        help='Definitions (internal use, this is written by Emacs).',
+        help=(
+            'Definition filenames within "--fmt-defs-dir" '
+            '(internal use, this is written by Emacs).'
+        ),
     )
 
     parser.add_argument(
@@ -1497,9 +1533,10 @@ def main() -> None:
         sys.exit(1)
 
     if args.fmt_defs:
-        defs_data = execfile(args.fmt_defs)
-        defs = Defs(fn_arity=getattr(defs_data, 'fn_arity'), is_complete=True)
-        del defs_data
+        defs = Defs.from_json_files(
+            os.path.join(args.fmt_defs_dir, filename)
+            for filename in args.fmt_defs.split(":")
+        )
     else:
         defs = Defs(fn_arity={}, is_complete=False)
 
