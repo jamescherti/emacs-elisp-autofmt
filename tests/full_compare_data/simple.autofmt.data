@@ -241,8 +241,7 @@ returns non-nil.
 The function EXTRA-TEST-EXCLUSIVE, if non-nil, is called if the
 buffer would normally qualify.  If it returns nil, BUFFER is
 rejected, and the function returns nil."
-  (and
-    (buffer-name buffer) ;First make sure it's live.
+  (and (buffer-name buffer) ;First make sure it's live.
     (not (and avoid-current (eq buffer (current-buffer))))
     (with-current-buffer buffer
       (if next-error-function ; This is the normal test.
@@ -309,8 +308,7 @@ capable."
   ;; (i.e. we never navigated to the current buffer from another),
   ;; and the current buffer is a `next-error' capable buffer.
   (if
-    (and
-      (not (local-variable-p 'next-error-buffer))
+    (and (not (local-variable-p 'next-error-buffer))
       (next-error-buffer-p (current-buffer)
         avoid-current
         extra-test-inclusive
@@ -339,8 +337,7 @@ that buffer is rejected."
       extra-test-exclusive)
     ;; 2. If next-error-last-buffer is an acceptable buffer, use that.
     (if
-      (and
-        next-error-last-buffer
+      (and next-error-last-buffer
         (next-error-buffer-p next-error-last-buffer
           avoid-current
           extra-test-inclusive
@@ -356,8 +353,7 @@ that buffer is rejected."
     ;; 4. Look for any acceptable buffer.
     (let ((buffers (buffer-list)))
       (while
-        (and
-          buffers
+        (and buffers
           (not
             (next-error-buffer-p (car buffers)
               avoid-current
@@ -367,8 +363,7 @@ that buffer is rejected."
       (car buffers))
     ;; 5. Use the current buffer as a last resort if it qualifies,
     ;; even despite AVOID-CURRENT.
-    (and
-      avoid-current
+    (and avoid-current
       (next-error-buffer-p (current-buffer)
         nil
         extra-test-inclusive
@@ -457,9 +452,7 @@ To control which errors are matched, customize the variable
   "Quit window of FROM-BUFFER when the prefix arg is 0.
 Intended to be used in `next-error-found-function'."
   (when
-    (and
-      (eq current-prefix-arg 0)
-      from-buffer
+    (and (eq current-prefix-arg 0) from-buffer
       (not (eq from-buffer to-buffer)))
     (let ((window (get-buffer-window from-buffer)))
       (when (window-live-p window)
@@ -635,10 +628,7 @@ Other major modes are defined by comparison with this one."
   (kill-all-local-variables)
   (run-mode-hooks))
 
-(define-derived-mode
-  clean-mode
-  fundamental-mode
-  "Clean"
+(define-derived-mode clean-mode fundamental-mode "Clean"
   "A mode that removes all overlays and text properties."
   (kill-all-local-variables t)
   (let ((inhibit-read-only t))
@@ -672,8 +662,7 @@ Other major modes are defined by comparison with this one."
   #'revert-buffer)
 
 (put 'special-mode 'mode-class 'special)
-(define-derived-mode
-  special-mode nil "Special"
+(define-derived-mode special-mode nil "Special"
   "Parent major mode from which special major modes should inherit.
 
 A special major mode is intended to view specially formatted data
@@ -747,9 +736,7 @@ A non-nil INTERACTIVE argument means to run the `post-self-insert-hook'."
           (save-excursion
             (goto-char beforepos)
             (beginning-of-line)
-            (and
-              (looking-at "[ \t]+$")
-              (> (current-left-margin) 0)
+            (and (looking-at "[ \t]+$") (> (current-left-margin) 0)
               (delete-region (point) (line-end-position))))
           ;; Indent the line after the newline, except in one case:
           ;; when we added the newline at the beginning of a line that
@@ -836,8 +823,7 @@ When called from Lisp code, ARG may be a prefix string to copy."
             fill-prefix)))
       ;; Does this line start with it?
       (have-prfx
-        (and
-          prefix
+        (and prefix
           (save-excursion
             (beginning-of-line)
             (looking-at (regexp-quote prefix))))))
@@ -913,9 +899,7 @@ ignored if prefix ARG is given.)"
       (prefix
         (and (> (length fill-prefix) 0) (regexp-quote fill-prefix))))
     (while
-      (and
-        (> (line-beginning-position) beg)
-        (forward-line 0)
+      (and (> (line-beginning-position) beg) (forward-line 0)
         (= (preceding-char) ?\n))
       (delete-char -1)
       ;; If the appended line started with the fill prefix,
@@ -940,11 +924,8 @@ On nonblank line, delete any immediately following blank lines."
       (setq thisblank (looking-at "[ \t]*$"))
       ;; Set singleblank if there is just one blank line here.
       (setq singleblank
-        (and
-          thisblank
-          (not (looking-at "[ \t]*\n[ \t]*$"))
-          (or
-            (bobp)
+        (and thisblank (not (looking-at "[ \t]*\n[ \t]*$"))
+          (or (bobp)
             (progn
               (forward-line -1)
               (not (looking-at "[ \t]*$")))))))
@@ -1033,8 +1014,7 @@ buffer if the variable `delete-trailing-lines' is non-nil."
         (if end
           (set-marker end-marker nil)
           ;; Delete trailing empty lines.
-          (and
-            delete-trailing-lines
+          (and delete-trailing-lines
             ;; Really the end of buffer.
             (= (goto-char (point-max)) (1+ (buffer-size)))
             (<= (skip-chars-backward "\n") -2)
@@ -1179,8 +1159,7 @@ any other non-digit terminates the character code and is then used as input."))
             prompt
             (setq prompt (message "%s %c" prompt translated))))
         (
-          (and
-            (<= ?a (downcase translated))
+          (and (<= ?a (downcase translated))
             (< (downcase translated)
               (+ ?a -10 (min 36 read-quoted-char-radix))))
           (setq code
@@ -1286,8 +1265,7 @@ Leave one space or none, according to the context."
   (save-excursion
     (delete-horizontal-space)
     (if
-      (or
-        (looking-at "^\\|$\\|\\s)")
+      (or (looking-at "^\\|$\\|\\s)")
         (save-excursion
           (forward-char -1)
           (looking-at "$\\|\\s(\\|\\s'")))
@@ -1729,9 +1707,7 @@ the end of the line."
     ;; In Overwrite mode, maybe untabify while deleting
     (
       (null
-        (or
-          (null overwrite-mode)
-          (<= n 0)
+        (or (null overwrite-mode) (<= n 0)
           (memq (char-before) '(?\t ?\n))
           (eobp)
           (eq (char-after) ?\n)))
@@ -1926,9 +1902,7 @@ rather than line counts."
             (forward-line (1- line)))
           (point))))
     (when
-      (and
-        (not relative)
-        (buffer-narrowed-p)
+      (and (not relative) (buffer-narrowed-p)
         widen-automatically
         ;; Position is outside narrowed part of buffer
         (or (> (point-min) pos) (> pos (point-max))))
@@ -2137,8 +2111,7 @@ in *Help* buffer.  See also the command `describe-char'."
     (
       (char (following-char))
       (char-name
-        (and
-          what-cursor-show-names
+        (and what-cursor-show-names
           (or
             (get-char-code-property char 'name)
             (get-char-code-property char 'old-name))))
@@ -2204,8 +2177,7 @@ in *Help* buffer.  See also the command `describe-char'."
           under-display)
         (if (or (not coding) (eq (coding-system-type coding) t))
           (setq coding
-            (or
-              (default-value 'buffer-file-coding-system)
+            (or (default-value 'buffer-file-coding-system)
               ;; A nil value of `buffer-file-coding-system'
               ;; means "no conversion" which means each byte
               ;; is a char and vice versa.
@@ -2561,7 +2533,8 @@ this command arranges for all errors to enter the debugger."
             (if insert-value
               (current-buffer)
               t)))
-        (prog1 (prin1 result out)
+        (prog1
+          (prin1 result out)
           (let
             (
               (str
@@ -2739,8 +2712,7 @@ This function uses the `read-extended-command-predicate' user option."
                     ;; not the current major version.
                     (lambda (sym)
                       (let ((obsolete (get sym 'byte-obsolete-info)))
-                        (and
-                          (funcall pred sym)
+                        (and (funcall pred sym)
                           (or
                             (equal string (symbol-name sym))
                             (not obsolete)
@@ -2760,8 +2732,7 @@ This function uses the `read-extended-command-predicate' user option."
                     pred)))
               (complete-with-action action obarray string pred))))
         (lambda (sym)
-          (and
-            (commandp sym)
+          (and (commandp sym)
             (cond
               ((null read-extended-command-predicate))
               ((functionp read-extended-command-predicate)
@@ -2912,8 +2883,7 @@ Also see `suggest-key-bindings'."
       (len 1)
       binding)
     (while
-      (and
-        (not binding)
+      (and (not binding)
         (progn
           (unless candidates
             (setq len (1+ len))
@@ -2967,9 +2937,7 @@ invoking, give a prefix argument to `execute-extended-command'."
       (function
         (and (stringp command-name) (intern-soft command-name)))
       (binding
-        (and
-          suggest-key-bindings
-          (not executing-kbd-macro)
+        (and suggest-key-bindings (not executing-kbd-macro)
           (where-is-internal function overriding-local-map t)))
       (delay-before-suggest 0)
       (find-shorter nil))
@@ -3007,9 +2975,7 @@ invoking, give a prefix argument to `execute-extended-command'."
           (t
             2)))
       (when
-        (and
-          extended-command-suggest-shorter
-          (not binding)
+        (and extended-command-suggest-shorter (not binding)
           (not executing-kbd-macro)
           (symbolp function)
           (> (length (symbol-name function)) 2))
@@ -3104,9 +3070,7 @@ function as needed."
       (`(keymap . ,_)
         "Prefix command (definition is a keymap associating keystrokes with commands).")
       (
-        (or
-          `(lambda ,_args . ,body)
-          `(closure ,_env ,_args . ,body)
+        (or `(lambda ,_args . ,body) `(closure ,_env ,_args . ,body)
           `(autoload ,_file . ,body))
         (let ((doc (car body)))
           (when
@@ -3155,16 +3119,15 @@ don't clear it."
         (unless special
           ;; FIXME: This should probably be done around
           ;; pre-command-hook rather than here!
-          (prog1 prefix-arg
+          (prog1
+            prefix-arg
             (setq current-prefix-arg prefix-arg)
             (setq prefix-arg nil)
             (when current-prefix-arg
               (prefix-command-update)))))
       query)
     (if
-      (and
-        (symbolp cmd)
-        (get cmd 'disabled)
+      (and (symbolp cmd) (get cmd 'disabled)
         (or
           (and
             (setq query
@@ -3195,11 +3158,10 @@ don't clear it."
             (execute-kbd-macro final prefixarg))
           (t
             ;; Pass `cmd' rather than `final', for the backtrace's sake.
-            (prog1 (call-interactively cmd record-flag keys)
+            (prog1
+              (call-interactively cmd record-flag keys)
               (when
-                (and
-                  (symbolp cmd)
-                  (get cmd 'byte-obsolete-info)
+                (and (symbolp cmd) (get cmd 'byte-obsolete-info)
                   (not (get cmd 'command-execute-obsolete-warned)))
                 (put cmd 'command-execute-obsolete-warned t)
                 (message "%s"
@@ -3330,8 +3292,7 @@ See also `minibuffer-history-case-insensitive-variables'."
         (setq prevpos pos)
         (setq pos
           (min
-            (max
-              1
+            (max 1
               (+
                 pos
                 (if (< n 0)
@@ -3751,9 +3712,7 @@ Intended to be added to `minibuffer-setup-hook'."
       ;; searching forward.  Lazy-highlight calls this lambda with the
       ;; bound arg, so skip the minibuffer prompt.
       (if
-        (and
-          bound
-          isearch-forward
+        (and bound isearch-forward
           (< (point) (minibuffer-prompt-end)))
         (goto-char (minibuffer-prompt-end)))
       (or
@@ -3983,10 +3942,8 @@ as an argument limits undo to changes within the current region."
     ;; previous command is `undo', we don't call `undo-start', i.e.,
     ;; don't break the undo chain.
     (unless
-      (and
-        (eq last-command 'undo)
-        (or
-          (eq pending-undo-list t)
+      (and (eq last-command 'undo)
+        (or (eq pending-undo-list t)
           ;; If something (a timer or filter?) changed the buffer
           ;; since the previous command, don't continue the undo seq.
           (undo--last-change-was-undo-p buffer-undo-list)))
@@ -4004,8 +3961,7 @@ as an argument limits undo to changes within the current region."
     ;; Check to see whether we're hitting a redo record, and if
     ;; so, ask the user whether she wants to skip the redo/undo pair.
     (let ((equiv (gethash pending-undo-list undo-equiv-table)))
-      (or
-        (eq (selected-window) (minibuffer-window))
+      (or (eq (selected-window) (minibuffer-window))
         (setq message
           (format "%s%s"
             (if (or undo-no-redo (not equiv))
@@ -4082,9 +4038,7 @@ as an argument limits undo to changes within the current region."
           tail (cdr tail))))
     ;; Record what the current undo list says,
     ;; so the next command can tell if the buffer was modified in between.
-    (and
-      modified
-      (not (buffer-modified-p))
+    (and modified (not (buffer-modified-p))
       (with-current-buffer base-buffer
         (delete-auto-save-file-if-necessary recent-save)))
     ;; Display a message announcing success.
@@ -4143,8 +4097,7 @@ Some change-hooks test this variable to do something different.")
   "Undo back N undo-boundaries beyond what was already undone recently.
 Call `undo-start' to get ready to undo recent changes,
 then call `undo-more' one or more times to undo them."
-  (or
-    (listp pending-undo-list)
+  (or (listp pending-undo-list)
     (user-error
       (concat
         "No further undo information"
@@ -4193,10 +4146,8 @@ Return what remains of the list."
             ;; (not matching the actual disk file)
             ;; then don't mark unmodified.
             (when
-              (or
-                (equal time (visited-file-modtime))
-                (and
-                  (consp time)
+              (or (equal time (visited-file-modtime))
+                (and (consp time)
                   (equal
                     (list (car time) (cdr time))
                     (visited-file-modtime))))
@@ -4720,8 +4671,7 @@ behavior."
           (when (buffer-live-p b)
             (with-current-buffer b
               (when
-                (and
-                  (consp buffer-undo-list)
+                (and (consp buffer-undo-list)
                   ;; `car-safe' doesn't work because
                   ;; `buffer-undo-list' need not be a list!
                   (null (car buffer-undo-list)))
@@ -4909,9 +4859,7 @@ to the end of the list of defaults just after the default value."
           (car minibuffer-default)
           minibuffer-default))
       (commands
-        (and
-          filename
-          (require 'mailcap nil t)
+        (and filename (require 'mailcap nil t)
           (mailcap-file-default-commands (list filename)))))
     (setq commands
       (mapcar
@@ -5278,8 +5226,7 @@ impose the use of a shell (with its need to quote arguments)."
         (and
           output-buffer
           (not (string-match "[ \t]*&[ \t]*\\'" command))
-          (or
-            (eq output-buffer (current-buffer))
+          (or (eq output-buffer (current-buffer))
             (and
               (stringp output-buffer)
               (eq (get-buffer output-buffer) (current-buffer)))
@@ -5289,8 +5236,7 @@ impose the use of a shell (with its need to quote arguments)."
         (let
           (
             (error-file
-              (and
-                error-buffer
+              (and error-buffer
                 (make-temp-file
                   (expand-file-name "scor"
                     (or
@@ -5328,7 +5274,8 @@ impose the use of a shell (with its need to quote arguments)."
           ;; even though the command loop would deactivate the mark
           ;; because we inserted text.
           (goto-char
-            (prog1 (mark t)
+            (prog1
+              (mark t)
               (set-marker (mark-marker) (point) (current-buffer)))))
         ;; Output goes in a separate buffer.
         ;; Preserve the match data in case called from a program.
@@ -5390,8 +5337,7 @@ impose the use of a shell (with its need to quote arguments)."
                   (
                     (process-environment
                       (append
-                        (and
-                          (natnump async-shell-command-width)
+                        (and (natnump async-shell-command-width)
                           (list
                             (format "COLUMNS=%d"
                               async-shell-command-width)))
@@ -5518,8 +5464,7 @@ and are used only if a pop-up buffer is displayed."
             ((= lines 0))
             (
               (and
-                (or
-                  (<= lines 1)
+                (or (<= lines 1)
                   (<= lines
                     (if resize-mini-windows
                       (max-mini-window-lines)
@@ -5683,10 +5628,8 @@ characters."
                 (funcall region-insert-function output))
               (display-message-or-buffer buffer)))))
       (if
-        (or
-          replace
-          (and
-            output-buffer
+        (or replace
+          (and output-buffer
             (not
               (or (bufferp output-buffer) (stringp output-buffer)))))
         ;; Replace specified region with output from command.
@@ -5718,8 +5661,7 @@ characters."
           (set-buffer-major-mode buffer) ; Enable globalized modes (bug#38111)
           (unwind-protect
             (if
-              (and
-                (eq buffer (current-buffer))
+              (and (eq buffer (current-buffer))
                 (or
                   (memq shell-command-dont-erase-buffer '(nil erase))
                   (and
@@ -5783,8 +5725,7 @@ characters."
                 (
                   (output
                     (if
-                      (and
-                        error-file
+                      (and error-file
                         (< 0
                           (file-attribute-size
                             (file-attributes error-file))))
@@ -6074,8 +6015,7 @@ The return value is always nil.
 This function lists only processes that were launched by Emacs.  To
 see other processes running on the system, use `list-system-processes'."
   (interactive)
-  (or
-    (fboundp 'process-list)
+  (or (fboundp 'process-list)
     (error
       "Asynchronous subprocesses are not supported on this system"))
   (unless (bufferp buffer)
@@ -6481,8 +6421,7 @@ argument should still be a \"useful\" string for such uses."
       (not kill-transform-function)
       (setq string (funcall kill-transform-function string)))
     (unless
-      (and
-        kill-do-not-save-duplicates
+      (and kill-do-not-save-duplicates
         ;; Due to text properties such as 'yank-handler that
         ;; can alter the contents to yank, comparison using
         ;; `equal' is unsafe.
@@ -6505,8 +6444,7 @@ argument should still be a \"useful\" string for such uses."
               (reverse interprogram-paste)
               (list interprogram-paste)))
           (when
-            (or
-              (not (numberp save-interprogram-paste-before-kill))
+            (or (not (numberp save-interprogram-paste-before-kill))
               (<
                 (seq-reduce
                   #'+
@@ -6597,9 +6535,7 @@ move the yanking point; just return the Nth kill forward."
   (let
     (
       (interprogram-paste
-        (and
-          (= n 0)
-          interprogram-paste-function
+        (and (= n 0) interprogram-paste-function
           (funcall interprogram-paste-function))))
     (if interprogram-paste
       (progn
@@ -6629,9 +6565,7 @@ move the yanking point; just return the Nth kill forward."
         (unless do-not-move
           (setq kill-ring-yank-pointer ARGth-kill-element)
           (when
-            (and
-              yank-pop-change-selection
-              (> n 0)
+            (and yank-pop-change-selection (> n 0)
               interprogram-cut-function)
             (funcall interprogram-cut-function
               (car ARGth-kill-element))))
@@ -7152,7 +7086,8 @@ property, in the way that `yank' does."
         ;; It is cleaner to avoid activation, even though the command
         ;; loop would deactivate the mark because we inserted text.
         (goto-char
-          (prog1 (mark t)
+          (prog1
+            (mark t)
             (set-marker (mark-marker) (point) (current-buffer))))))
     nil))
 
@@ -7221,7 +7156,8 @@ See also the command `yank-pop' (\\[yank-pop])."
     ;; It is cleaner to avoid activation, even though the command
     ;; loop would deactivate the mark because we inserted text.
     (goto-char
-      (prog1 (mark t)
+      (prog1
+        (mark t)
         (set-marker (mark-marker) (point) (current-buffer)))))
   ;; If we do get all the way thru, make this-command indicate that.
   (if (eq this-command t)
@@ -7271,15 +7207,11 @@ variable to determine how strings should be escaped."
           string))
       ;; We're in a comment.
       (
-        (or
-          (ppss-comment-depth ppss)
-          (and
-            (bolp)
-            (not (eobp))
+        (or (ppss-comment-depth ppss)
+          (and (bolp) (not (eobp))
             ;; If we're in the middle of a bunch of commented text,
             ;; we probably want to be commented.  This is quite DWIM.
-            (or
-              (bobp)
+            (or (bobp)
               (save-excursion
                 (forward-line -1)
                 (forward-char 1)
@@ -7456,7 +7388,8 @@ When called from Lisp, insert STRING like `insert-for-yank' does."
   (if (consp arg)
     ;; Swap point and mark like in `yank' and `yank-pop'.
     (goto-char
-      (prog1 (mark t)
+      (prog1
+        (mark t)
         (set-marker (mark-marker) (point) (current-buffer))))))
 
 
@@ -7651,17 +7584,13 @@ If ARG is zero, kill current line but exclude the trailing newline."
   (interactive "p")
   (or arg (setq arg 1))
   (if
-    (and
-      (> arg 0)
-      (eobp)
+    (and (> arg 0) (eobp)
       (save-excursion
         (forward-visible-line 0)
         (eobp)))
     (signal 'end-of-buffer nil))
   (if
-    (and
-      (< arg 0)
-      (bobp)
+    (and (< arg 0) (bobp)
       (save-excursion
         (end-of-visible-line)
         (bobp)))
@@ -7775,8 +7704,7 @@ If ARG is zero, move to the beginning of the current line."
   ;; skip all characters with that same `invisible' property value,
   ;; then find the next newline.
   (while
-    (and
-      (not (eobp))
+    (and (not (eobp))
       (save-excursion
         (skip-chars-forward "^\n")
         (invisible-p (point))))
@@ -7908,9 +7836,7 @@ is active, and returns an integer or nil in the usual way.
 If you are using this in an editing command, you are most likely making
 a mistake; see the documentation of `set-mark'."
   (if
-    (or
-      force
-      (not transient-mark-mode)
+    (or force (not transient-mark-mode)
       mark-active
       mark-even-if-inactive)
     (marker-position (mark-marker))
@@ -7950,8 +7876,7 @@ run `deactivate-mark-hook'."
         ;; If another program has acquired the selection, region
         ;; deactivation should not clobber it (Bug#11772).
         (
-          (and
-            (/= (region-beginning) (region-end))
+          (and (/= (region-beginning) (region-end))
             (or
               (gui-backend-selection-owner-p 'PRIMARY)
               (null (gui-backend-selection-exists-p 'PRIMARY))))
@@ -8048,7 +7973,8 @@ store it in a Lisp variable.  Example:
 (defmacro save-mark-and-excursion (&rest body)
   "Like `save-excursion', but also save and restore the mark state.
 This macro does what `save-excursion' did before Emacs 25.1."
-  (declare (indent 0) (debug t))
+  (declare (indent 0)
+    (debug t))
   (let ((saved-marker-sym (make-symbol "saved-marker")))
     `
     (let ((,saved-marker-sym (save-mark-and-excursion--save)))
@@ -8164,8 +8090,7 @@ The overlay is returned by the function.")
   (let ((rol (window-parameter window 'internal-region-overlay)))
     (if
       (not
-        (and
-          (region-active-p)
+        (and (region-active-p)
           (or
             highlight-nonselected-windows
             (eq window (selected-window))
@@ -8433,9 +8358,7 @@ In Transient Mark mode, activate mark if optional third arg ACTIVATE non-nil."
         t)
       (when old
         (set-marker old nil))))
-  (or
-    nomsg
-    executing-kbd-macro
+  (or nomsg executing-kbd-macro
     (> (minibuffer-depth) 0)
     (message "Mark set"))
   (if (or activate (not transient-mark-mode))
@@ -8471,8 +8394,7 @@ mode temporarily."
       (user-error "No mark set in this buffer"))
     (set-mark (point))
     (goto-char omark)
-    (or
-      temp-highlight
+    (or temp-highlight
       (cond
         ((xor arg (not (region-active-p)))
           (deactivate-mark))
@@ -8608,8 +8530,7 @@ for it.")
     (setq global-mark-ring
       (nconc (cdr global-mark-ring) (list (car global-mark-ring))))
     (set-buffer buffer)
-    (or
-      (and (>= position (point-min)) (<= position (point-max)))
+    (or (and (>= position (point-min)) (<= position (point-max)))
       (if widen-automatically
         (widen)
         (error
@@ -8787,8 +8708,7 @@ selected frame."
   (let ((default-font (face-font 'default)))
     (cond
       (
-        (and
-          (display-multi-font-p)
+        (and (display-multi-font-p)
           ;; Avoid calling font-info if the frame's default font was
           ;; not changed since the frame was created.  That's because
           ;; font-info is expensive for some fonts, see bug #14838.
@@ -8807,8 +8727,7 @@ selected frame."
   (let ((default-font (face-font 'default)))
     (cond
       (
-        (and
-          (display-multi-font-p)
+        (and (display-multi-font-p)
           ;; Avoid calling font-info if the frame's default font was
           ;; not changed since the frame was created.  That's because
           ;; font-info is expensive for some fonts, see bug #14838.
@@ -8835,9 +8754,7 @@ selected frame."
       (dfh (default-font-height))
       (lsp
         (if (display-graphic-p)
-          (or
-            line-spacing
-            (default-value 'line-spacing)
+          (or line-spacing (default-value 'line-spacing)
             (frame-parameter nil 'line-spacing)
             0)
           0)))
@@ -8893,9 +8810,7 @@ The value is a floating-point number."
       (if (> (mod wslines 1.0) 0.0)
         (setq wslines (round (+ wslines 0.5))))
       (when
-        (or
-          (null lh)
-          (>= rbot dlh)
+        (or (null lh) (>= rbot dlh)
           (<= ypos (- dlh))
           (null this-lh)
           (<= this-ypos (- dlh)))
@@ -8913,8 +8828,7 @@ The value is a floating-point number."
               (nth 2 wstart)
               this-height (nth 4 wstart))))
         (setq py
-          (or
-            (nth 1 this-lh)
+          (or (nth 1 this-lh)
             (let
               (
                 (ppos (posn-at-point))
@@ -8950,9 +8864,7 @@ The value is a floating-point number."
           ;; current line is not too tall, or if there's a continuation
           ;; line below this one, move forward.
           (
-            (and
-              (or (null this-height) (<= this-height winh))
-              vpos
+            (and (or (null this-height) (<= this-height winh)) vpos
               (> vpos 0)
               (or (< py last-line) (display--line-is-continued-p)))
             nil)
@@ -9006,9 +8918,7 @@ not vscroll."
   (if noninteractive
     (line-move-1 arg noerror)
     (unless
-      (and
-        auto-window-vscroll
-        try-vscroll
+      (and auto-window-vscroll try-vscroll
         ;; Only vscroll for single line moves
         (= (abs arg) 1)
         ;; Under scroll-conservatively, the display engine
@@ -9020,8 +8930,7 @@ not vscroll."
         (line-move-partial arg noerror))
       (set-window-vscroll nil 0 t)
       (if
-        (and
-          line-move-visual
+        (and line-move-visual
           ;; Display-based column are incompatible with goal-column.
           (not goal-column)
           ;; When the text in the window is scrolled to the left,
@@ -9040,7 +8949,8 @@ not vscroll."
               (numberp temporary-goal-column)
               (>= temporary-goal-column
                 (- (window-width) hscroll-margin)))))
-        (prog1 (line-move-visual arg noerror)
+        (prog1
+          (line-move-visual arg noerror)
           ;; If we moved into a tall line, set vscroll to make
           ;; scrolling through tall images more smooth.
           (let
@@ -9114,33 +9024,27 @@ If NOERROR, don't signal an error if we can't move that many lines."
     (or
       (and
         (or
-          (and
-            (>= arg 0)
+          (and (>= arg 0)
             (>=
               (vertical-motion
                 (cons
-                  (or
-                    goal-column
+                  (or goal-column
                     (if (consp temporary-goal-column)
                       (car temporary-goal-column)
                       temporary-goal-column))
                   arg))
               arg))
-          (and
-            (< arg 0)
+          (and (< arg 0)
             (<=
               (vertical-motion
                 (cons
-                  (or
-                    goal-column
+                  (or goal-column
                     (if (consp temporary-goal-column)
                       (car temporary-goal-column)
                       temporary-goal-column))
                   arg))
               arg)))
-        (or
-          (>= arg 0)
-          (/= (point) opoint)
+        (or (>= arg 0) (/= (point) opoint)
           ;; If the goal column lies on a display string,
           ;; `vertical-motion' advances the cursor to the end
           ;; of the string.  For arg < 0, this can cause the
@@ -9172,9 +9076,7 @@ If NOERROR, don't signal an error if we can't move that many lines."
         (if (not (memq last-command '(next-line previous-line)))
           (setq temporary-goal-column
             (if
-              (and
-                track-eol
-                (eolp)
+              (and track-eol (eolp)
                 ;; Don't count beg of empty line as end of line
                 ;; unless we just did explicit end-of-line.
                 (or (not (bolp)) (eq last-command 'move-end-of-line)))
@@ -9230,8 +9132,7 @@ If NOERROR, don't signal an error if we can't move that many lines."
                     (signal 'end-of-buffer nil)
                     (setq done t)))
                 (
-                  (and
-                    (> arg 1) ;; Use vertical-motion for last move
+                  (and (> arg 1) ;; Use vertical-motion for last move
                     (not (integerp selective-display))
                     (not (invisible-p (point))))
                   ;; We avoid vertical-motion when possible
@@ -9261,8 +9162,7 @@ If NOERROR, don't signal an error if we can't move that many lines."
                     (signal 'beginning-of-buffer nil)
                     (setq done t)))
                 (
-                  (and
-                    (< arg -1) ;; Use vertical-motion for last move
+                  (and (< arg -1) ;; Use vertical-motion for last move
                     (not (integerp selective-display))
                     (not (invisible-p (1- (point)))))
                   (forward-line -1))
@@ -9293,7 +9193,8 @@ If NOERROR, don't signal an error if we can't move that many lines."
           (let*
             (
               (npoint
-                (prog1 (line-end-position)
+                (prog1
+                  (line-end-position)
                   (goto-char opoint)))
               (inhibit-point-motion-hooks nil))
             (goto-char npoint)))
@@ -9303,7 +9204,8 @@ If NOERROR, don't signal an error if we can't move that many lines."
           (let*
             (
               (npoint
-                (prog1 (line-beginning-position)
+                (prog1
+                  (line-beginning-position)
                   (goto-char opoint)))
               (inhibit-point-motion-hooks nil))
             (goto-char npoint)))
@@ -9424,9 +9326,7 @@ and `current-column' to be able to ignore invisible text."
     (move-to-column col))
 
   (when
-    (and
-      line-move-ignore-invisible
-      (not (bolp))
+    (and line-move-ignore-invisible (not (bolp))
       (invisible-p (1- (point))))
     (let
       (
@@ -9480,8 +9380,7 @@ rests."
                 (
                   (goal-column 0)
                   (line-move-visual nil))
-                (and
-                  (line-move arg t)
+                (and (line-move arg t)
                   ;; With bidi reordering, we may not be at bol,
                   ;; so make sure we are.
                   (skip-chars-backward "^\n")
@@ -9499,9 +9398,7 @@ rests."
         (if (and (> (point) newpos) (eq (preceding-char) ?\n))
           (backward-char 1)
           (if
-            (and
-              (> (point) newpos)
-              (not (eobp))
+            (and (> (point) newpos) (not (eobp))
               (not (eq (following-char) ?\n)))
             ;; If we skipped something intangible and now we're not
             ;; really at eol, keep going.
@@ -9664,13 +9561,11 @@ even beep.)"
         ;; like display or overlay strings, intangible text, etc.:
         ;; otherwise, we don't want to kill a character that's
         ;; unrelated to the place where the visual line wraps.
-        (and
-          (= (cdr (nth 6 (posn-at-point))) orig-vlnum)
+        (and (= (cdr (nth 6 (posn-at-point))) orig-vlnum)
           ;; Make sure we delete the character where the line wraps
           ;; under visual-line-mode, be it whitespace or a
           ;; character whose category set allows to wrap at it.
-          (or
-            (looking-at-p "[ \t]")
+          (or (looking-at-p "[ \t]")
             (and
               word-wrap-by-category
               (aref (char-category-set (following-char)) ?\|)))
@@ -9820,9 +9715,7 @@ and drag it forward past ARG other characters (backward if ARG negative).
 If no argument and at end of line, the previous two chars are exchanged."
   (interactive "*P")
   (when
-    (and
-      (null arg)
-      (eolp)
+    (and (null arg) (eolp)
       (not (bobp))
       (not (get-text-property (1- (point)) 'read-only)))
     (forward-char -1))
@@ -9865,8 +9758,7 @@ report errors as appropriate for this kind of usage."
         (if
           (if (> arg 0)
             (looking-at "\\sw\\|\\s_")
-            (and
-              (not (bobp))
+            (and (not (bobp))
               (save-excursion
                 (forward-char -1)
                 (looking-at "\\sw\\|\\s_"))))
@@ -10036,8 +9928,7 @@ it marks the next ARG words after the ones already marked."
   (interactive "P\np")
   (cond
     (
-      (and
-        allow-extend
+      (and allow-extend
         (or
           (and (eq last-command this-command) (mark t))
           (region-active-p)))
@@ -10105,9 +9996,7 @@ constitute a word."
       (skip-syntax-forward syntaxes)
       (setq end (point))
       (when
-        (and
-          (eq start oldpoint)
-          (eq end oldpoint)
+        (and (eq start oldpoint) (eq end oldpoint)
           ;; Point is neither within nor adjacent to a word.
           (not strict))
         ;; Look for preceding word in same line.
@@ -10155,8 +10044,7 @@ Returns t if it really did any work."
         (not (setq justify (current-justification)))
         (null (setq fc (current-fill-column)))
         (and (eq justify 'left) (<= (current-column) fc))
-        (and
-          auto-fill-inhibit-regexp
+        (and auto-fill-inhibit-regexp
           (save-excursion
             (beginning-of-line)
             (looking-at auto-fill-inhibit-regexp))))
@@ -10209,16 +10097,14 @@ Returns t if it really did any work."
           (if
             (save-excursion
               (goto-char fill-point)
-              (or
-                (bolp)
+              (or (bolp)
                 ;; There is no use breaking at end of line.
                 (save-excursion
                   (skip-chars-forward " ")
                   (eolp))
                 ;; Don't split right after a comment starter
                 ;; since we would just make another comment starter.
-                (and
-                  comment-start-skip
+                (and comment-start-skip
                   (let ((limit (point)))
                     (beginning-of-line)
                     (and
@@ -10303,9 +10189,7 @@ unless optional argument SOFT is non-nil."
 (defun internal-auto-fill ()
   "The function called by `self-insert-command' to perform auto-filling."
   (when
-    (or
-      (not comment-start)
-      (not comment-auto-fill-only-comments)
+    (or (not comment-start) (not comment-auto-fill-only-comments)
       (nth 4 (syntax-ppss)))
     (funcall auto-fill-function)))
 
@@ -10522,8 +10406,7 @@ presented."
   "Toggle auto-saving in the current buffer (Auto Save mode)."
   :variable
   (
-    (and
-      buffer-auto-save-file-name
+    (and buffer-auto-save-file-name
       ;; If auto-save is off because buffer has shrunk,
       ;; then toggling should turn it on.
       (>= buffer-saved-size 0))
@@ -10534,9 +10417,7 @@ presented."
           ((null val)
             nil)
           (
-            (and
-              buffer-file-name
-              auto-save-visited-file-name
+            (and buffer-file-name auto-save-visited-file-name
               (not buffer-read-only))
             buffer-file-name)
           (t
@@ -10619,18 +10500,14 @@ Returns non-nil if we find there is a mismatch."
     (
       (end-syntax (syntax-after (1- end)))
       (matching-paren
-        (and
-          (consp end-syntax)
-          (eq (syntax-class end-syntax) 5)
+        (and (consp end-syntax) (eq (syntax-class end-syntax) 5)
           (cdr end-syntax))))
     ;; For self-matched chars like " and $, we can't know when they're
     ;; mismatched or unmatched, so we can do it only for parens.
     (when matching-paren
       (not
-        (and
-          start
-          (or
-            (eq (char-after start) matching-paren)
+        (and start
+          (or (eq (char-after start) matching-paren)
             ;; The cdr might hold a new paren-class info rather than
             ;; a matching-char info, in which case the two CDRs
             ;; should match.
@@ -10671,8 +10548,7 @@ The function should return non-nil if the two tokens do not match.")
               (let
                 (
                   (parse-sexp-ignore-comments
-                    (and
-                      parse-sexp-ignore-comments
+                    (and parse-sexp-ignore-comments
                       (not
                         blink-matching-paren-dont-ignore-comments))))
                 (condition-case ()
@@ -10681,11 +10557,9 @@ The function should return non-nil if the two tokens do not match.")
                     ;; backward-sexp skips backward over prefix chars,
                     ;; so move back to the matching paren.
                     (while
-                      (and
-                        (< (point) (1- oldpos))
+                      (and (< (point) (1- oldpos))
                         (let ((code (syntax-after (point))))
-                          (or
-                            (eq (syntax-class code) 6)
+                          (or (eq (syntax-class code) 6)
                             (eq
                               (logand 1048576 (car code)) 1048576))))
                       (forward-char 1))
@@ -10711,9 +10585,7 @@ The function should return non-nil if the two tokens do not match.")
           ;; Matching open within window, temporarily move to or highlight
           ;; char after blinkpos but only if `blink-matching-paren-on-screen'
           ;; is non-nil.
-          (and
-            blink-matching-paren-on-screen
-            (not show-paren-mode)
+          (and blink-matching-paren-on-screen (not show-paren-mode)
             (if (memq blink-matching-paren '(jump jump-offscreen))
               (save-excursion
                 (goto-char blinkpos)
@@ -10777,8 +10649,7 @@ More precisely, a char with closeparen syntax is self-inserted.")
 
 (defun blink-paren-post-self-insert-function ()
   (when
-    (and
-      (eq (char-before) last-command-event) ; Sanity check.
+    (and (eq (char-before) last-command-event) ; Sanity check.
       (memq (char-syntax last-command-event) '(?\) ?\$))
       blink-paren-function
       (not executing-kbd-macro)
@@ -11182,9 +11053,7 @@ makes it easier to edit it."
                 (format "%S" (symbol-value var)))))))
       (list var val current-prefix-arg)))
 
-  (and
-    (custom-variable-p variable)
-    (not (get variable 'custom-type))
+  (and (custom-variable-p variable) (not (get variable 'custom-type))
     (custom-load-symbol variable))
   (let ((type (get variable 'custom-type)))
     (when type
@@ -11477,8 +11346,7 @@ minibuffer, but don't quit the completions window."
       (if completion-ignore-case
         (setq string (downcase string)))
       (while
-        (and
-          (> len 0)
+        (and (> len 0)
           (let ((tail (buffer-substring (point) opoint)))
             (if completion-ignore-case
               (setq tail (downcase tail)))
@@ -11522,11 +11390,9 @@ back on `completion-list-insert-choice-function' when nil."
     ;; If BUFFER is a minibuffer, barf unless it's the currently
     ;; active minibuffer.
     (if
-      (and
-        mini-p
+      (and mini-p
         (not
-          (and
-            (active-minibuffer-window)
+          (and (active-minibuffer-window)
             (equal
               buffer (window-buffer (active-minibuffer-window))))))
       (error "Minibuffer is not active for completion")
@@ -11556,9 +11422,7 @@ back on `completion-list-insert-choice-function' when nil."
         (let ((window (get-buffer-window buffer t)))
           (set-window-point window (point)))
         ;; If completing for the minibuffer, exit it with this choice.
-        (and
-          (not completion-no-auto-exit)
-          (minibufferp buffer)
+        (and (not completion-no-auto-exit) (minibufferp buffer)
           minibuffer-completion-table
           ;; If this is reading a file name, and the file name chosen
           ;; is a directory, don't exit the minibuffer.
@@ -11581,10 +11445,7 @@ back on `completion-list-insert-choice-function' when nil."
                   (raise-frame (window-frame mini))))
               (exit-minibuffer))))))))
 
-(define-derived-mode
-  completion-list-mode
-  nil
-  "Completion List"
+(define-derived-mode completion-list-mode nil "Completion List"
   "Major mode for buffers showing lists of possible completions.
 Type \\<completion-list-mode-map>\\[choose-completion] in the completion list\
  to select the completion near point.
@@ -11672,8 +11533,7 @@ select the completion near point.\n\n")))))
   (when-let
     (
       (window
-        (or
-          (get-buffer-window "*Completions*" 0)
+        (or (get-buffer-window "*Completions*" 0)
           ;; Make sure we have a completions window.
           (progn
             (minibuffer-completion-help)
@@ -12080,8 +11940,7 @@ call `normal-erase-is-backspace-mode' (which see) instead."
       (normal-erase-is-backspace-mode
         (if
           (if (eq normal-erase-is-backspace 'maybe)
-            (and
-              (not noninteractive)
+            (and (not noninteractive)
               (or
                 (memq system-type '(ms-dos windows-nt))
                 (memq window-system '(w32 ns pgtk))
@@ -12212,9 +12071,7 @@ to a non-nil value."
       (View-exit-and-edit)
       (setq-local view-read-only t)) ; Must leave view mode.
     (
-      (and
-        buffer-read-only
-        view-read-only
+      (and buffer-read-only view-read-only
         ;; If view-mode is already active, `view-mode-enter' is a nop.
         (not view-mode)
         (not (eq (get major-mode 'mode-class) 'special)))
@@ -12243,17 +12100,13 @@ and setting it to nil."
     (define-key map "g" nil) ; nothing to revert
     map))
 
-(define-derived-mode
-  messages-buffer-mode
-  special-mode
-  "Messages"
+(define-derived-mode messages-buffer-mode special-mode "Messages"
   "Major mode used in the \"*Messages*\" buffer.")
 
 (defun messages-buffer ()
   "Return the \"*Messages*\" buffer.
 If it does not exist, create it and switch it to `messages-buffer-mode'."
-  (or
-    (get-buffer "*Messages*")
+  (or (get-buffer "*Messages*")
     (with-current-buffer (get-buffer-create "*Messages*")
       (messages-buffer-mode)
       (current-buffer))))
@@ -12304,11 +12157,8 @@ warning using STRING as the message.")
       (
         (list (assoc package bad-packages-alist))
         (symbol (nth 1 list)))
-      (and
-        list
-        (boundp symbol)
-        (or
-          (eq symbol t)
+      (and list (boundp symbol)
+        (or (eq symbol t)
           (and
             (stringp (setq symbol (symbol-value symbol)))
             (string-match-p (nth 2 list) symbol)))
@@ -12498,8 +12348,7 @@ the number of seconds east of Greenwich."))
 
 (defun get-scratch-buffer-create ()
   "Return the *scratch* buffer, creating a new one if needed."
-  (or
-    (get-buffer "*scratch*")
+  (or (get-buffer "*scratch*")
     (let ((scratch (get-buffer-create "*scratch*")))
       ;; Don't touch the buffer contents or mode unless we know that
       ;; we just created it.

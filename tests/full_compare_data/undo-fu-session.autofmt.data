@@ -540,9 +540,7 @@ Argument PENDING-LIST an `pending-undo-list' compatible list."
       ((null filename)
         nil)
       ( ;; Ignore encryped files.
-        (and
-          undo-fu-session-ignore-encrypted-files
-          epa-file-handler
+        (and undo-fu-session-ignore-encrypted-files epa-file-handler
           (string-match-p (car epa-file-handler) filename))
         nil)
       (

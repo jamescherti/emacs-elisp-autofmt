@@ -29,6 +29,7 @@ def generate_defs_builtin(output: str) -> None:
     cmd = (
         EMACS_BIN,
         "--batch",
+        "-l", os.path.join(BASE_DIR, "elisp-autofmt-native.el"),
         "-l", os.path.join(BASE_DIR, "elisp-autofmt.el"),
         "-f", "elisp-autofmt--gen-builtin-defs",
     )
@@ -43,6 +44,7 @@ def generate_defs_package(output: str, package: str) -> None:
     cmd = (
         EMACS_BIN,
         "--batch",
+        "-l", os.path.join(BASE_DIR, "elisp-autofmt-native.el"),
         "-l", os.path.join(BASE_DIR, "elisp-autofmt.el"),
         "-f", "elisp-autofmt--gen-package-defs",
     )
@@ -114,14 +116,14 @@ class SimpleTestBuiltinPackage_SubrX(MyTestCase):
     def test_check_simple(self) -> None:
         data = generate_defs_package_as_json("subr-x")
         self.assertEqual(data['functions']['string-join'], ['func', 1, 2, {}])
-        self.assertEqual(data['functions']['named-let'], ['macro', 2, 'many', {}])
+        self.assertEqual(data['functions']['named-let'], ['macro', 2, 'many', {'indent': 2}])
 
 
 class SimpleTestBuiltinPackage_Subr(MyTestCase):
     def test_check_simple(self) -> None:
         data = generate_defs_package_as_json("subr")
-        self.assertEqual(data['functions']['with-syntax-table'], ['macro', 1, 'many', {}])
-        self.assertEqual(data['functions']['defvar-local'], ['macro', 2, 3, {}])
+        self.assertEqual(data['functions']['with-syntax-table'], ['macro', 1, 'many', {'indent': 1}])
+        self.assertEqual(data['functions']['defvar-local'], ['macro', 2, 3, {'doc-string': 3, 'indent': 2}])
 
 
 class SimpleTestBuiltinPackage_Simple(MyTestCase):

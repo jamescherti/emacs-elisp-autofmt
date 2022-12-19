@@ -158,9 +158,7 @@ Optional argument BODY runs with the message suffix."
           (let ((message-text (apply 'format-message args)))
             (unless (equal message-text (car temp-message-list))
               (push message-text temp-message-list)))))
-      (unwind-protect
-        (progn
-          ,@body)
+      (unwind-protect (progn ,@body)
         ;; Protected.
         (setq ,message-list
           (append ,message-list (reverse temp-message-list)))))))
@@ -390,9 +388,7 @@ Optional argument ARG the number of steps to undo."
             ;; unconstrained, as we don't want to present the undo chain as
             ;; infinite in either direction.
             (
-              (and
-                was-redo
-                (null undo-fu--respect)
+              (and was-redo (null undo-fu--respect)
                 (eq t pending-undo-list))
               'ignore)
             (was-undo-or-redo

@@ -105,6 +105,15 @@ Functions
 Customization
 -------------
 
+``elisp-autofmt-style`` (``native``)
+   Style to use for formatting, currently the options are:
+
+   ``native``
+      Use Emacs settings for indentation.
+
+   ``fixed``
+      Use fixed (2 space) indentation (fast).
+
 ``elisp-autofmt-empty-line-max`` (``2``)
    The maximum number of empty lines to keep.
 ``elisp-autofmt-python-bin`` (``nil``)
@@ -166,23 +175,3 @@ TODO
 ====
 
 - Use: ``.elisp-autofmt`` as a configuration file.
-
-- Support conventional ``let`` formatting:
-
-  .. code-block:: elisp
-
-     ;; Support this.
-     (let ((foo 1)
-           (bar 2))
-       *body*)
-
-     ;; As an alternative to this.
-     (let
-       (
-         (foo 1)
-         (bar 2))
-       *body*)
-
-  *Moving away from the current rule of fixed 2 space indentation.*
-
-- Use the indentation width from Emacs (currently fixed to 2).
