@@ -798,13 +798,16 @@ class NdSexp(Node):
             *,
             test_node_terminate: Optional[Node] = None,
     ) -> bool:
+        fill_column = cfg.fill_column
+        if fill_column == -1:
+            return False
+
         _ctx = WriteCtx(cfg)
         _data: List[str] = []
         self.fmt_with_terminate_node(_ctx, _data.append, level, test=True, test_node_terminate=test_node_terminate)
         data = ''.join(_data)
         del _data
 
-        fill_column = cfg.fill_column
         line_terminate = _ctx.line_terminate
 
         # Step over `\n` characters instead of data.split('\n')
@@ -1676,7 +1679,7 @@ def main_no_except() -> None:
 
     cfg = FormatConfig(
         use_trailing_parens=args.fmt_use_trailing_parens,
-        fill_column=args.fmt_fill_column,
+        fill_column=-1,
         empty_lines=args.fmt_empty_lines,
         defs=defs,
     )
