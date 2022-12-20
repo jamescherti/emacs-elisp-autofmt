@@ -56,7 +56,7 @@ def emacs_elisp_autofmt_file_as_str(
         ),
     )
 
-    completed_proc = subprocess.run(cmd, check=True, capture_output=True)
+    completed_proc = subprocess.run(cmd, capture_output=True)
     return (completed_proc.returncode, completed_proc.stdout, completed_proc.stderr)
 
 
@@ -64,6 +64,9 @@ def main():
     for arg in sys.argv:
         if arg.endswith('.el'):
             returncode, stdout, stderr = emacs_elisp_autofmt_file_as_str(arg, 80)
+            if returncode != 0:
+                sys.stderr.write(stderr.decode('utf-8'))
+                return
             # print(returncode, stdout, stderr)
             #
             output = stdout.decode('utf-8')

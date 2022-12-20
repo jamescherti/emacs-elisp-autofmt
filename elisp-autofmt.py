@@ -186,6 +186,11 @@ def apply_relaxed_wrap_when_multiple_args(node_parent: NdSexp) -> None:
         apply_relaxed_wrap(node_parent)
 
 
+def apply_relaxed_wrap_when_multiple_args_any(node_parent: NdSexp) -> None:
+    if len(node_parent.nodes_only_code) - node_parent.index_wrap_hint > 0:
+        apply_relaxed_wrap(node_parent)
+
+
 def parse_local_defs(defs: Defs, node_parent: NdSexp) -> None:
     # Extract the number of functions from local definitions.
     # Currently only used so we can break the number of arguments at '&rest'
@@ -359,6 +364,20 @@ def apply_rules(defs: Defs, node_parent: NdSexp, do_emacs_format: bool) -> None:
                                 hints = {}
                             if 'break' not in hints:
                                 hints['break'] = 'always'
+
+                        # When emacs formatting, add line breaks at locations which
+                        # emacs it's self would have difficulty in calculating.
+                        # It can always merge the lines if they fit.
+                        if do_emacs_format:
+                            if symbol_type in {'macro', 'special'}:
+                                apply_relaxed_wrap_when_multiple_args_any(node_parent)
+                            else:
+                                # Functions.
+                                if node_parent.index_wrap_hint > 1:
+                                    if nargs_max == 'many':
+                                        apply_relaxed_wrap_when_multiple_args_any(node_parent)
+                                    elif nargs_min != nargs_max:
+                                        apply_relaxed_wrap_when_multiple_args(node_parent)
 
                         # TODO: detect a way to wrap macros that expand the remaining body argument.
                         # if nargs_max in {'many', 'unevalled'} and nargs_min != 0:
