@@ -76,8 +76,7 @@ Otherwise you can set this to a user defined function."
   "Exclude these packages from inclusion in API definition lists."
   :type '(repeat string))
 
-(defcustom
-  elisp-autofmt-cache-directory
+(defcustom elisp-autofmt-cache-directory
   (file-name-concat (locate-user-emacs-file ".cache" ".cache")
                     "elisp-autofmt")
   "The directory to store cache data."
@@ -145,7 +144,8 @@ This is intended to be set from file or directory locals and is marked safe.")
 (defmacro elisp-autofmt--with-suppressed-message-advice (function-sym &rest body)
   "[internal] Advise FUNCTION-SYM to run BODY with `message' disabled."
   `
-  (elisp-autofmt--with-advice ,function-sym :around '
+  (elisp-autofmt--with-advice ,function-sym :around
+                              '
                               (lambda (fn-orig &rest args)
                                 (elisp-autofmt--with-suppressed-message
                                  (apply fn-orig

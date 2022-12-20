@@ -753,7 +753,7 @@ class NdSexp(Node):
                 changed |= node.flush_newlines_from_nodes_recursive()
         return changed
 
-    def calc_force_newline(self, node_parent, do_custom_wrap: bool) -> None:
+    def calc_force_newline(self, node_parent: NdSexp, do_custom_wrap: bool) -> None:
         force_newline = False
         node_prev = None
         for node in self.nodes:
@@ -782,7 +782,37 @@ class NdSexp(Node):
             if force_newline:
                 if node_parent:
                     is_over = True
-                    for i in range(min(node_parent.index_wrap_hint + 1, len(node_parent.nodes_only_code))):
+                    # Ignore `node_parent.index_wrap_hint` because:
+                    #
+                    # We do want this:
+                    #    (foo bar baz
+                    #       (lambda ()
+                    #         (multi-line-bar))))
+                    #
+                    # We don't want this:
+                    #    (foo bar baz (lambda ()
+                    #                   (multi-line-bar))))
+                    #
+                    #
+                    # However we do want single-multi-line S-expressions to be supported after a symbol.
+                    #
+                    # We do want this:
+                    #    (let ((a b)
+                    #          (c d))
+                    #      e)
+                    #
+                    # Not this:
+                    #    (let
+                    #       ((a b)
+                    #        (c d))
+                    #      e)
+                    #
+                    if isinstance(node_parent.nodes_only_code[0], NdSymbol):
+                        index_wrap_hint = 2
+                    else:
+                        index_wrap_hint = 1
+
+                    for i in range(min(index_wrap_hint, len(node_parent.nodes_only_code))):
                         if node_parent.nodes_only_code[i] is self:
                             is_over = False
                             break
@@ -1199,7 +1229,7 @@ class NdComment(Node):
             self.data,
         )
 
-    def calc_force_newline(self, node_parent, do_custom_wrap: bool) -> None:
+    def calc_force_newline(self, node_parent: NdSexp, do_custom_wrap: bool) -> None:
         self.force_newline |= self.is_own_line
 
     def fmt(
@@ -1238,7 +1268,7 @@ class NdString(Node):
             self.data,
         )
 
-    def calc_force_newline(self, node_parent, do_custom_wrap: bool) -> None:
+    def calc_force_newline(self, node_parent: NdSexp, do_custom_wrap: bool) -> None:
         if USE_WRAP_LINES:
             self.force_newline |= ((not self.data.startswith('\n')) and self.lines > 0)
         else:
@@ -1279,7 +1309,7 @@ class NdSymbol(Node):
             self.data,
         )
 
-    def calc_force_newline(self, node_parent, do_custom_wrap: bool) -> None:
+    def calc_force_newline(self, node_parent: NdSexp, do_custom_wrap: bool) -> None:
         self.force_newline |= False
 
     def fmt(
