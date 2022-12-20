@@ -296,9 +296,8 @@ def apply_rules(defs: Defs, node_parent: NdSexp, do_custom_wrap: bool) -> None:
                 if len(node_parent.nodes_only_code) > 2:
                     # While this should always be true, while editing it can be empty at times.
                     # Don't error in this case because it's annoying.
-                    if do_custom_wrap:
-                        node_parent.nodes_only_code[2].force_newline = True
-                node_parent.index_wrap_hint = 3
+                    node_parent.nodes_only_code[2].force_newline = True
+                node_parent.index_wrap_hint = 2
                 apply_relaxed_wrap(node_parent, do_custom_wrap)
             elif node.data == 'cond':
                 for subnode in node_parent.nodes_only_code[1:]:
@@ -783,7 +782,7 @@ class NdSexp(Node):
             if force_newline:
                 if node_parent:
                     is_over = True
-                    for i in range(min(node_parent.index_wrap_hint, len(node_parent.nodes_only_code))):
+                    for i in range(min(node_parent.index_wrap_hint + 1, len(node_parent.nodes_only_code))):
                         if node_parent.nodes_only_code[i] is self:
                             is_over = False
                             break
