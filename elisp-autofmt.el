@@ -751,6 +751,7 @@ This has the same behavior as `search-forward'."
             (setq bol-override beg)
             (when end
               (setq s-expr-is-on-line t)
+
               ;; Trim the EOL by the end.
               ;; FIXME: there may be a comment at the end of the line.
               (setq eol
@@ -773,6 +774,7 @@ This has the same behavior as `search-forward'."
                   (setq changed t)
                   (setq eol (1+ eol))
                   (setq end (1+ end))))
+
               (when changed
                 (elisp-autofmt-indent-region beg end)))))
 
@@ -785,31 +787,46 @@ This has the same behavior as `search-forward'."
            changed
            (elisp-autofmt--wrap-long-line-at-point-by-splitting-impl bol-override bol eol)))
 
+        ;; TODO: property checks!!!!!!!!
+        ;; Pair up properties.
+
         ;; Top level check.
-        (unless bol-override
-          ;; If the S-expression was not on this line,
-          ;; simply split all items in this S-expression.
-          (unless s-expr-is-on-line
-            (goto-char bol)
-            (while (and
-                    (condition-case err
-                        (progn
-                          (forward-sexp)
-                          t)
-                      (error nil))
-                    (< (point)
-                       eol))
-              (insert "\n")
-              (setq eol (1+ eol))
-              (setq changed t))
-            (when changed
-              (elisp-autofmt-indent-region bol eol))))
+
         changed))))
 
 (defun elisp-autofmt--wrap-long-line-at-point-by-splitting ()
   (let ((bol (line-beginning-position))
-        (eol (line-end-position)))
-    (elisp-autofmt--wrap-long-line-at-point-by-splitting-impl nil bol eol)))
+        (eol (line-end-position))
+        (changed nil))
+
+    ;; If the S-expression was not on this line,
+    ;; simply split all items in this S-expression.
+    (goto-char bol)
+    (let ((pt-prev nil))
+      (while (and
+              (condition-case err
+                  (progn
+                    (forward-sexp)
+                    t)
+                (error nil))
+              (or
+               (null pt-prev)
+               (< pt-prev
+                  eol)))
+
+        (when pt-prev
+          (save-excursion
+            (goto-char pt-prev)
+            (insert "\n")
+            (setq eol (1+ eol))
+            (setq changed t)))
+
+        (setq pt-prev (point))))
+    (when changed
+      (elisp-autofmt-indent-region bol eol))
+
+    (unless changed
+      (elisp-autofmt--wrap-long-line-at-point-by-splitting-impl nil bol eol))))
 
 (defun elisp-autofmt--replace-buffer-contents-with-indent-and-line-wrap (buf)
   (let ((buf-dst (current-buffer)))
