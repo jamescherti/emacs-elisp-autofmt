@@ -186,22 +186,20 @@ Any `stderr' is output a message and is interpreted as failure."
       (with-temp-buffer
         (setq stderr-buffer (current-buffer))
         (with-current-buffer this-buffer
-          (let
-              (
-               (proc
-                (make-process
-                 :name "elisp-autofmt--call-checked"
-                 :buffer stdout-buffer
-                 :stderr stderr-buffer
-                 :command command-with-args
-                 :sentinel
-                 (lambda (_proc _msg)
-                   (setq sentinel-called t)
+          (let ((proc
+                 (make-process
+                  :name "elisp-autofmt--call-checked"
+                  :buffer stdout-buffer
+                  :stderr stderr-buffer
+                  :command command-with-args
+                  :sentinel
+                  (lambda (_proc _msg)
+                    (setq sentinel-called t)
 
-                   (unless (zerop (buffer-size stderr-buffer))
-                     (with-current-buffer stderr-buffer
-                       (setq stderr-as-string (buffer-string))
-                       (erase-buffer)))))))
+                    (unless (zerop (buffer-size stderr-buffer))
+                      (with-current-buffer stderr-buffer
+                        (setq stderr-as-string (buffer-string))
+                        (erase-buffer)))))))
 
             (while (not sentinel-called)
               (accept-process-output))
@@ -455,14 +453,12 @@ Writes outputs to environment variable `ELISP_AUTOFMT_OUTPUT'."
   "Ensure cache exists.
 
 Call an external Emacs when USE-EXTERNAL-EMACS is non-nil."
-  (let*
-      (
-       ;; Emacs binary location.
-       (filename (expand-file-name invocation-name invocation-directory))
-       (filename-cache-name-only (elisp-autofmt--cache-api-encode-name filename))
-       (filename-cache-name-full
-        (file-name-concat elisp-autofmt-cache-directory
-                          filename-cache-name-only)))
+  ;; Emacs binary location.
+  (let* ((filename (expand-file-name invocation-name invocation-directory))
+         (filename-cache-name-only (elisp-autofmt--cache-api-encode-name filename))
+         (filename-cache-name-full
+          (file-name-concat elisp-autofmt-cache-directory
+                            filename-cache-name-only)))
     (when (or
            (not (file-exists-p filename-cache-name-full))
            (elisp-autofmt--cache-api-file-is-older filename-cache-name-full
@@ -520,14 +516,10 @@ When SKIP-REQUIRE is set, don't require the package."
 
 (defun elisp-autofmt--cache-api-ensure-cache-for-filepath (filepath)
   "Generate cache for FILEPATH."
-  (let*
-
-
-
-      ((filename-cache-name-only (elisp-autofmt--cache-api-encode-name-external filepath))
-       (filename-cache-name-full
-        (file-name-concat elisp-autofmt-cache-directory
-                          filename-cache-name-only)))
+  (let* ((filename-cache-name-only (elisp-autofmt--cache-api-encode-name-external filepath))
+         (filename-cache-name-full
+          (file-name-concat elisp-autofmt-cache-directory
+                            filename-cache-name-only)))
 
     (when (or
            (not (file-exists-p filename-cache-name-full))
@@ -882,29 +874,27 @@ Optional argument ASSUME-FILE-NAME overrides the file name used for this buffer.
           (t
            (list))))))
     ;; (printf "CMD: %S\n" (mapconcat 'identity command-with-args " "))
-    (let
-        (
-         (proc
-          (make-process
-           :name "elisp-autofmt"
-           :buffer stdout-buffer
-           :stderr stderr-buffer
-           :connection-type 'pipe
-           :command command-with-args
-           :coding (cons default-coding default-coding)
-           :sentinel
-           (lambda (_proc _msg)
-             (setq sentinel-called t)
+    (let ((proc
+           (make-process
+            :name "elisp-autofmt"
+            :buffer stdout-buffer
+            :stderr stderr-buffer
+            :connection-type 'pipe
+            :command command-with-args
+            :coding (cons default-coding default-coding)
+            :sentinel
+            (lambda (_proc _msg)
+              (setq sentinel-called t)
 
-             ;; Assign in the sentinel to prevent "Process .. finished"
-             ;; being written to `stderr-buffer' otherwise it's difficult
-             ;; to know if there was an error or not since an exit value
-             ;; of 2 may be used for invalid arguments as well as to check
-             ;; if the buffer was re-formatted.
-             (unless (zerop (buffer-size stderr-buffer))
-               (with-current-buffer stderr-buffer
-                 (setq stderr-as-string (buffer-string))
-                 (erase-buffer)))))))
+              ;; Assign in the sentinel to prevent "Process .. finished"
+              ;; being written to `stderr-buffer' otherwise it's difficult
+              ;; to know if there was an error or not since an exit value
+              ;; of 2 may be used for invalid arguments as well as to check
+              ;; if the buffer was re-formatted.
+              (unless (zerop (buffer-size stderr-buffer))
+                (with-current-buffer stderr-buffer
+                  (setq stderr-as-string (buffer-string))
+                  (erase-buffer)))))))
 
       (condition-case err
           (progn
