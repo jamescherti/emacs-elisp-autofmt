@@ -298,7 +298,7 @@ def apply_rules(defs: Defs, node_parent: NdSexp, do_custom_wrap: bool) -> None:
                     # Don't error in this case because it's annoying.
                     if do_custom_wrap:
                         node_parent.nodes_only_code[2].force_newline = True
-                node_parent.index_wrap_hint = 2
+                node_parent.index_wrap_hint = 3
                 apply_relaxed_wrap(node_parent, do_custom_wrap)
             elif node.data == 'cond':
                 for subnode in node_parent.nodes_only_code[1:]:
@@ -768,14 +768,27 @@ class NdSexp(Node):
                         # these are used to define a string literal across multiple lines.
                         if node_prev.data == '\\' and (node_prev.original_line != node.original_line):
                             node.force_newline = True
+
+                    # if isinstance(node, NdSexp):
+                    #     if not do_custom_wrap:
+                    #         if node_prev is not None:
+                    #             if node.is_multiline():
+                    #                 node.force_newline = True
+
             force_newline |= node.force_newline
             node_prev = node
         if do_custom_wrap:
-            self.force_newline = force_newline
+            self.force_newline |= force_newline
         else:
-            if node_parent:
-                if self is not node_parent.nodes_only_code[0]:
-                    self.force_newline = force_newline
+            if force_newline:
+                if node_parent:
+                    is_over = True
+                    for i in range(min(node_parent.index_wrap_hint, len(node_parent.nodes_only_code))):
+                        if node_parent.nodes_only_code[i] is self:
+                            is_over = False
+                            break
+                    if is_over:
+                        self.force_newline = True
 
     def finalize(self, cfg: FormatConfig) -> None:
         # Connect: ' (  to '(
@@ -1178,6 +1191,7 @@ class NdComment(Node):
         self.original_line = line
         self.data = data
         self.is_own_line = is_own_line
+        self.force_newline = False
 
     def __repr__(self) -> str:
         return '{}(line={} \'{}\')'.format(
@@ -1187,7 +1201,7 @@ class NdComment(Node):
         )
 
     def calc_force_newline(self, node_parent, do_custom_wrap: bool) -> None:
-        self.force_newline = self.is_own_line
+        self.force_newline |= self.is_own_line
 
     def fmt(
             self,
@@ -1216,6 +1230,7 @@ class NdString(Node):
         self.original_line = line
         self.data = data
         self.lines = self.data.count('\n')
+        self.force_newline = False
 
     def __repr__(self) -> str:
         return '{}(line={} \'{}\')'.format(
@@ -1226,9 +1241,9 @@ class NdString(Node):
 
     def calc_force_newline(self, node_parent, do_custom_wrap: bool) -> None:
         if USE_WRAP_LINES:
-            self.force_newline = ((not self.data.startswith('\n')) and self.lines > 0)
+            self.force_newline |= ((not self.data.startswith('\n')) and self.lines > 0)
         else:
-            self.force_newline = False
+            self.force_newline |= False
 
     def fmt(
             self,
@@ -1256,6 +1271,7 @@ class NdSymbol(Node):
     def __init__(self, line: int, data: str):
         self.original_line = line
         self.data = data
+        self.force_newline = False
 
     def __repr__(self) -> str:
         return '{}(line={} \'{}\')'.format(
@@ -1265,7 +1281,7 @@ class NdSymbol(Node):
         )
 
     def calc_force_newline(self, node_parent, do_custom_wrap: bool) -> None:
-        self.force_newline = False
+        self.force_newline |= False
 
     def fmt(
             self,
@@ -1467,6 +1483,10 @@ def parse_file(cfg: FormatConfig, fh: TextIO) -> Tuple[str, NdSexp]:
         apply_rules(cfg.defs, root, cfg.do_custom_wrap)
 
         apply_pre_indent(cfg, root, -1, 0)
+
+        if not cfg.do_custom_wrap:
+            # Needed so multi-line S-expressions are put on their own line.
+            root.calc_force_newline(None, cfg.do_custom_wrap)
 
         # All root level nodes get their own line always.
         for node in root.nodes_only_code:
