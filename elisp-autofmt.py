@@ -178,7 +178,8 @@ def apply_relaxed_wrap(node_parent: NdSexp) -> None:
         node_prev = node
 
     if force_newline:
-        node_parent.force_newline = True
+        if False:
+            node_parent.force_newline = True
 
 
 def apply_relaxed_wrap_when_multiple_args(node_parent: NdSexp) -> None:
@@ -410,9 +411,11 @@ def apply_rules(defs: Defs, node_parent: NdSexp, do_emacs_format: bool) -> None:
         if isinstance(node, NdSexp):
             apply_rules(defs, node, do_emacs_format)
         if node.force_newline:
-            node_parent.force_newline = True
+            if False:
+                node_parent.force_newline = True
 
-    node_parent.flush_newlines_from_nodes()
+    if False:
+        node_parent.flush_newlines_from_nodes()
 
 
 def apply_pre_indent_1(cfg: FormatConfig, node_parent: NdSexp, level: int, trailing_parens: int) -> None:
@@ -498,7 +501,8 @@ def apply_pre_indent(cfg: FormatConfig, node_parent: NdSexp, level: int, trailin
         if isinstance(node, NdSexp):
             apply_pre_indent(cfg, node, level + 1, trailing_parens + 1 if node is node_trailing_parens else 0)
             if node.force_newline:
-                node_parent.force_newline = True
+                if False:
+                    node_parent.force_newline = True
 
     apply_pre_indent_1(cfg, node_parent, level, trailing_parens)
     apply_pre_indent_2(cfg, node_parent, level, trailing_parens)
@@ -684,6 +688,7 @@ class NdSexp(Node):
 
     def __init__(self, line: int, brackets: str, nodes: Optional[List[Node]] = None):
         self.original_line = line
+        self.force_newline = False
         self.prefix: str = ''
         self.brackets = brackets
         self.nodes = nodes or []
@@ -920,7 +925,8 @@ class NdSexp(Node):
             force_newline |= node.force_newline
 
         if force_newline:
-            self.force_newline = True
+            if not ctx.cfg.do_emacs_format:
+                self.force_newline = True
 
         # Finally, if the node is multi-line, ensure it's also split at the hinted location.
         # Ensures we don't get:
@@ -942,7 +948,8 @@ class NdSexp(Node):
             if len(self.nodes_only_code) > self.index_wrap_hint:
                 node = self.nodes_only_code[self.index_wrap_hint]
                 node.force_newline = True
-                self.force_newline = True
+                if False:
+                    self.force_newline = True
 
             # Ensure colon prefixed arguments are on new-lines
             # if the block is multi-line.
@@ -974,6 +981,7 @@ class NdSexp(Node):
                         #         node_prev_prev.data.startswith(':')
                         # ):
                         node.force_newline = True
+                    if False:
                         self.force_newline = True
 
                 # node_prev = node
@@ -1498,8 +1506,9 @@ def format_file(
             first_line, root = parse_file(cfg, fh)
 
     # Redundant but needed for the assertion not to fail in the case when `len(root.nodes_only_code) == 1`.
-    root.force_newline = True
-    assert root.flush_newlines_from_nodes_recursive() is False
+    if False:
+        root.force_newline = True
+        assert root.flush_newlines_from_nodes_recursive() is False
 
     if use_stdout:
         write_file(cfg, sys.stdout, root, first_line)
