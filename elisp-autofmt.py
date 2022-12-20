@@ -247,7 +247,7 @@ def parse_local_defs(defs: Defs, node_parent: NdSexp) -> None:
             parse_local_defs(defs, node)
 
 
-def apply_rules(defs: Defs, node_parent: NdSexp) -> None:
+def apply_rules(defs: Defs, node_parent: NdSexp, do_emacs_format: bool) -> None:
 
     # Optional
     if node_parent.nodes_only_code and node_parent.brackets == '()':
@@ -282,12 +282,16 @@ def apply_rules(defs: Defs, node_parent: NdSexp) -> None:
                 if isinstance(node_parent.nodes_only_code[1], NdSexp):
                     if len(node_parent.nodes_only_code[1].nodes_only_code) > 1:
                         for subnode in node_parent.nodes_only_code[1].nodes_only_code:
+                            if do_emacs_format:
+                                if subnode is node_parent.nodes_only_code[1].nodes_only_code[0]:
+                                    continue
                             subnode.force_newline = True
                 # A new line for each body of the let-statement.
                 if len(node_parent.nodes_only_code) > 2:
                     # While this should always be true, while editing it can be empty at times.
                     # Don't error in this case because it's annoying.
-                    node_parent.nodes_only_code[2].force_newline = True
+                    if not do_emacs_format:
+                        node_parent.nodes_only_code[2].force_newline = True
                 node_parent.index_wrap_hint = 2
                 apply_relaxed_wrap(node_parent)
             elif node.data == 'cond':
@@ -385,7 +389,7 @@ def apply_rules(defs: Defs, node_parent: NdSexp) -> None:
 
     for node in node_parent.nodes_only_code:
         if isinstance(node, NdSexp):
-            apply_rules(defs, node)
+            apply_rules(defs, node, do_emacs_format)
         if node.force_newline:
             node_parent.force_newline = True
 
@@ -497,6 +501,7 @@ class FormatConfig(NamedTuple):
     use_trailing_parens: bool
     fill_column: int
     empty_lines: int
+    do_emacs_format: bool
     defs: Defs
 
 
@@ -798,8 +803,7 @@ class NdSexp(Node):
             *,
             test_node_terminate: Optional[Node] = None,
     ) -> bool:
-        fill_column = cfg.fill_column
-        if fill_column == -1:
+        if cfg.do_emacs_format:
             return False
 
         _ctx = WriteCtx(cfg)
@@ -808,6 +812,7 @@ class NdSexp(Node):
         data = ''.join(_data)
         del _data
 
+        fill_column = cfg.fill_column
         line_terminate = _ctx.line_terminate
 
         # Step over `\n` characters instead of data.split('\n')
@@ -979,7 +984,8 @@ class NdSexp(Node):
 
         if level != -1:
             if ctx.is_newline:
-                write_fn('  ' * level)
+                if not ctx.cfg.do_emacs_format:
+                    write_fn('  ' * level)
 
             if self.prefix:
                 write_fn(self.prefix)
@@ -996,7 +1002,8 @@ class NdSexp(Node):
 
                     ctx.line += 1
                     ctx.is_newline = True
-                    write_fn('  ' * level)
+                    if not ctx.cfg.do_emacs_format:
+                        write_fn('  ' * level)
                     ctx.is_newline = False
 
             write_fn(self.brackets[0])
@@ -1040,8 +1047,8 @@ class NdSexp(Node):
                         if node.force_newline:
                             if not test:
                                 write_fn(' $' + node._force_newline_tracepoint)  # type: ignore
-
-                    write_fn('  ' * level_next)
+                    if not ctx.cfg.fill_column:
+                        write_fn('  ' * level_next)
                     ctx.is_newline = False
                 else:
                     if (
@@ -1073,7 +1080,8 @@ class NdSexp(Node):
 
         if level != -1:
             if ctx.is_newline:
-                write_fn('  ' * level_next)
+                if not ctx.cfg.do_emacs_format:
+                    write_fn('  ' * level_next)
                 ctx.is_newline = False
             else:
                 if (
@@ -1083,7 +1091,8 @@ class NdSexp(Node):
                     write_fn('\n')
                     ctx.line += 1
                     ctx.is_newline = True
-                    write_fn('  ' * level_next)
+                    if not ctx.cfg.do_emacs_format:
+                        write_fn('  ' * level_next)
                     ctx.is_newline = False
             write_fn(self.brackets[1])
             ctx.is_newline = False
@@ -1423,7 +1432,7 @@ def parse_file(cfg: FormatConfig, fh: TextIO) -> Tuple[str, NdSexp]:
                 parse_local_defs(cfg.defs, root)
                 cfg.defs._has_local = True
 
-        apply_rules(cfg.defs, root)
+        apply_rules(cfg.defs, root, cfg.do_emacs_format)
 
         apply_pre_indent(cfg, root, -1, 0)
 
@@ -1614,6 +1623,7 @@ def main_generate_defs() -> bool:
         fill_column=80,  # Ignored.
         empty_lines=0,  # Ignored.
         defs=defs,
+        do_emacs_format=False,  # Ignored.
     )
 
     while args_rest:
@@ -1679,7 +1689,9 @@ def main_no_except() -> None:
 
     cfg = FormatConfig(
         use_trailing_parens=args.fmt_use_trailing_parens,
-        fill_column=-1,
+        fill_column=args.fmt_fill_column,
+        # do_emacs_format=args.fmt_fill_column == -1,
+        do_emacs_format=True,
         empty_lines=args.fmt_empty_lines,
         defs=defs,
     )
