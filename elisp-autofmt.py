@@ -421,7 +421,7 @@ def apply_pre_indent_1(cfg: FormatConfig, node_parent: NdSexp, level: int, trail
 
     # First be relaxed, then again if it fails.
     if node_parent.fmt_check_exceeds_colum_max(cfg, level, trailing_parens):
-        apply_relaxed_wrap(node_parent)
+        apply_relaxed_wrap(node_parent, cfg.do_custom_wrap)
         node_parent.force_newline = True
 
 
@@ -626,7 +626,7 @@ class Node:
     original_line: int
     test_blacklist: bool
 
-    def calc_force_newline(self, node_parent, do_custom_wrap: bool) -> None:
+    def calc_force_newline(self, node_parent: Optional[NdSexp], do_custom_wrap: bool) -> None:
         raise Exception('All subclasses must define this')
 
     def fmt(
@@ -753,7 +753,7 @@ class NdSexp(Node):
                 changed |= node.flush_newlines_from_nodes_recursive()
         return changed
 
-    def calc_force_newline(self, node_parent: NdSexp, do_custom_wrap: bool) -> None:
+    def calc_force_newline(self, node_parent: Optional[NdSexp], do_custom_wrap: bool) -> None:
         force_newline = False
         node_prev = None
         for node in self.nodes:
@@ -944,7 +944,7 @@ class NdSexp(Node):
             assert ctx.line_terminate == -1
             if self.fmt_check_exceeds_colum_max(ctx.cfg, level, trailing_parens):
                 if i == len(nodes_backup):
-                    apply_relaxed_wrap(self)
+                    apply_relaxed_wrap(self, ctx.cfg.do_custom_wrap)
                 else:
                     self.nodes_only_code[0].force_newline = True
 
@@ -1189,7 +1189,7 @@ class NdWs(Node):
             self.original_line,
         )
 
-    def calc_force_newline(self, node_parent, do_custom_wrap: bool) -> None:
+    def calc_force_newline(self, node_parent: Optional[NdSexp], do_custom_wrap: bool) -> None:
         # False because this forces it's own newline
         self.force_newline = True
 
@@ -1229,7 +1229,7 @@ class NdComment(Node):
             self.data,
         )
 
-    def calc_force_newline(self, node_parent: NdSexp, do_custom_wrap: bool) -> None:
+    def calc_force_newline(self, node_parent: Optional[NdSexp], do_custom_wrap: bool) -> None:
         self.force_newline |= self.is_own_line
 
     def fmt(
@@ -1268,7 +1268,7 @@ class NdString(Node):
             self.data,
         )
 
-    def calc_force_newline(self, node_parent: NdSexp, do_custom_wrap: bool) -> None:
+    def calc_force_newline(self, node_parent: Optional[NdSexp], do_custom_wrap: bool) -> None:
         if USE_WRAP_LINES:
             self.force_newline |= ((not self.data.startswith('\n')) and self.lines > 0)
         else:
@@ -1309,7 +1309,7 @@ class NdSymbol(Node):
             self.data,
         )
 
-    def calc_force_newline(self, node_parent: NdSexp, do_custom_wrap: bool) -> None:
+    def calc_force_newline(self, node_parent: Optional[NdSexp], do_custom_wrap: bool) -> None:
         self.force_newline |= False
 
     def fmt(
