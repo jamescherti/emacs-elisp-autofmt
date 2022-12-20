@@ -71,8 +71,7 @@ Otherwise you can set this to a user defined function."
    "message"
    "messagexmas"
    "mh-tool-bar"
-   "nnimap"
-   "vcard")
+   "nnimap" "vcard")
   "Exclude these packages from inclusion in API definition lists."
   :type '(repeat string))
 
@@ -282,11 +281,11 @@ Any `stderr' is output a message and is interpreted as failure."
   (insert "\"" (string-replace "\\" "\\\\" sym-name) "\": ")
   (insert
    "["
-   (concat "\"" (symbol-name sym-ty) "\"")
-   ", "
-   (elisp-autofmt--cache-api-val-as-str (car arity))
-   ", "
-   (elisp-autofmt--cache-api-val-as-str (cdr arity))
+ (concat "\"" (symbol-name sym-ty) "\"")
+ ", "
+ (elisp-autofmt--cache-api-val-as-str (car arity))
+ ", "
+ (elisp-autofmt--cache-api-val-as-str (cdr arity))
    ;; Dictionary for additional hints.
    ", {}],\n"))
 
@@ -319,7 +318,8 @@ When INCLUDE-PRIVATE is nil, exclude functions with \"--\" in their names."
                   (elisp-autofmt--cache-api-insert-function-to-file
                    sym-name
                    sym-ty
-                   (func-arity sym-id)))))))))))
+                   (func-arity sym-id))
+)))))))))
 
 (defun elisp-autofmt--cache-api-generate-for-builtins (filepath)
   "Generate API cache for built-in output at FILEPATH."
@@ -476,7 +476,8 @@ Call an external Emacs when USE-EXTERNAL-EMACS is non-nil."
             ((process-environment
               (cons
                (concat "ELISP_AUTOFMT_OUTPUT=" filename-cache-name-full)
-               process-environment)))
+               process-environment)
+))
 
           (elisp-autofmt--call-checked
            (list
@@ -485,7 +486,8 @@ Call an external Emacs when USE-EXTERNAL-EMACS is non-nil."
             "-l"
             elisp-autofmt--this-file
             "--eval"
-            "(elisp-autofmt--gen-builtin-defs)"))))
+            "(elisp-autofmt--gen-builtin-defs)"))
+))
        (t
         (elisp-autofmt--cache-api-generate-for-builtins filename-cache-name-full))))
     filename-cache-name-only))
@@ -578,13 +580,34 @@ When SKIP-REQUIRE is set, don't require the package."
                                      (substring var 1))))
               (push
                (elisp-autofmt--cache-api-ensure-cache-for-filepath filename)
-               cache-files))))))
+               cache-files)
+)))))
 
     cache-files))
 
 
 ;; ---------------------------------------------------------------------------
 ;; Internal Functions
+
+(defun xx-forward-sexp-with-limit (limit)
+  "Move forward one S-expression, within limit."
+  (let ((pos-init (point)))
+    (condition-case err
+        (progn
+          (forward-sexp)
+          t)
+      (error nil))
+
+    (cond
+     ((< limit
+         (point))
+      (goto-char pos-init)
+      nil)
+     ((eq pos-init (point))
+      nil)
+     (t
+      t))))
+
 
 (defun elisp-autofmt--replace-buffer-contents-with-fastpath (buf)
   "Replace buffer contents with BUF, fast-path when undo is disabled.
@@ -734,7 +757,24 @@ This has the same behavior as `search-forward'."
                 (setq changed t)))))))
     changed))
 
-(defun elisp-autofmt--wrap-long-line-at-point-by-splitting-impl (bol-override bol eol)
+(defun elisp-autofmt--line-break-sexp-with-limit (limit)
+  (let ((ofs 0))
+    ;; The moons are aligned, we can break the line into small parts.
+    (while (and
+            (< (point)
+               limit)
+            (xx-forward-sexp-with-limit limit))
+      (when (< (point)
+               limit)
+        ;; Only break if this is not the last argument.
+        (when (eq ?\s (char-after (point)))
+          (insert "\n"))
+        (setq ofs (1+ ofs))))
+    ofs))
+
+(defun
+    elisp-autofmt--wrap-long-line-at-point-by-splitting-impl
+    (bol-override bol eol do-property-pairs)
   "Find any S-expression on this line with multiple arguments and split it."
   (save-excursion
     ;; FIXME: this line may be a comment or a string.
@@ -758,22 +798,12 @@ This has the same behavior as `search-forward'."
                     (min
                      eol
                      (1- end)))
-              ;; The moons are aligned, we can break the line into small
-              ;; parts.
-              (while (and
-                      (< (point)
-                         eol)
-                      (condition-case err
-                          (progn
-                            (forward-sexp)
-                            t)
-                        (error nil)))
-                (when (< (point)
-                         eol)
-                  (insert "\n")
+
+              (let ((ofs (elisp-autofmt--line-break-sexp-with-limit eol)))
+                (unless (zerop ofs)
                   (setq changed t)
-                  (setq eol (1+ eol))
-                  (setq end (1+ end))))
+                  (setq eol (+ ofs eol))
+                  (setq end (+ ofs end))))
 
               (when changed
                 (elisp-autofmt-indent-region beg end)))))
@@ -785,48 +815,71 @@ This has the same behavior as `search-forward'."
                   eol))
           (setq
            changed
-           (elisp-autofmt--wrap-long-line-at-point-by-splitting-impl bol-override bol eol)))
-
-        ;; TODO: property checks!!!!!!!!
-        ;; Pair up properties.
-
-        ;; Top level check.
+           (elisp-autofmt--wrap-long-line-at-point-by-splitting-impl
+            bol-override
+            bol
+            eol
+            do-property-pairs)
+))
 
         changed))))
 
-(defun elisp-autofmt--wrap-long-line-at-point-by-splitting ()
+(defun elisp-autofmt--wrap-long-line-at-point-by-splitting (do-property-pairs)
   (let ((bol (line-beginning-position))
         (eol (line-end-position))
-        (changed nil))
+        (changed nil)
+        (ofs 0))
 
     ;; If the S-expression was not on this line,
     ;; simply split all items in this S-expression.
     (goto-char bol)
     (let ((pt-prev nil))
-      (while (and
-              (condition-case err
-                  (progn
-                    (forward-sexp)
-                    t)
-                (error nil))
-              (or
-               (null pt-prev)
-               (< pt-prev
-                  eol)))
+      (cond
+       (do-property-pairs
+        ;; Wrap pairing up properties.
+        (skip-chars-forward "[:blank:]")
+        (setq ofs (elisp-autofmt--line-break-sexp-with-limit eol))
 
-        (when pt-prev
-          (save-excursion
-            (goto-char pt-prev)
-            (insert "\n")
-            (setq eol (1+ eol))
-            (setq changed t)))
+        ;; (message "CH: %S\n"
+        ;;          (char-to-string (char-after (1+ (point)))))
+        ;; (let ((is-prop (eq ?: (char-after (point))))
+        ;;       (is-prop-prev nil))
+        ;;   (while (and
+        ;;           (xx-forward-sexp-with-limit eol)
+        ;;           (or
+        ;;            (null pt-prev)
+        ;;            (< pt-prev
+        ;;               eol)))
+        ;;     (setq is-prop (eq ?: (char-after (point))))
 
-        (setq pt-prev (point))))
-    (when changed
+        ;;     (message "CH B: %S\n"
+        ;;              (char-to-string (char-after (1+ (point)))))
+
+        ;;     (when (and
+        ;;            pt-prev
+        ;;            is-prop-prev)
+        ;;       (save-excursion
+        ;;         (goto-char pt-prev)
+        ;;         (insert "\n")
+        ;;         (setq eol (1+ eol))
+        ;;         (setq changed t)))
+
+        ;;     (setq pt-prev (point))
+        ;;     (setq is-prop-prev is-prop)))
+        )
+
+       (t
+        ;; Wrap all.
+        (setq ofs (elisp-autofmt--line-break-sexp-with-limit eol)))))
+
+    (unless (zerop ofs)
+      (setq eol (+ eol ofs)))
+
+    (cond
+     (changed
       (elisp-autofmt-indent-region bol eol))
-
-    (unless changed
-      (elisp-autofmt--wrap-long-line-at-point-by-splitting-impl nil bol eol))))
+     (t
+      (elisp-autofmt--wrap-long-line-at-point-by-splitting-impl nil bol eol do-property-pairs)))))
 
 (defun elisp-autofmt--replace-buffer-contents-with-indent-and-line-wrap (buf)
   (let ((buf-dst (current-buffer)))
@@ -850,7 +903,7 @@ This has the same behavior as `search-forward'."
       (goto-char (point-min))
       (while (elisp-autofmt--next-long-line fill-column)
         (when (save-excursion
-                (elisp-autofmt--wrap-long-line-at-point-by-splitting))
+                (elisp-autofmt--wrap-long-line-at-point-by-splitting t))
           ;; Re-scan the lines in-case multiple wrapping is needed.
 
           ;; TODO: forward-line may fail in rare cases.
