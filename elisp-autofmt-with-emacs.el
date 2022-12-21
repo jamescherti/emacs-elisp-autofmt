@@ -106,6 +106,8 @@ This has the same behavior as `search-forward'."
 
 (defmacro elisp-autofmt-with-emacs--with-advice (fn-orig where fn-advice &rest body)
   "Execute BODY with advice added WHERE using FN-ADVICE temporarily added to FN-ORIG."
+  (declare
+   (indent 1))
   `(let ((fn-advice-var ,fn-advice))
      (unwind-protect (progn
                        (advice-add ,fn-orig ,where fn-advice-var)
@@ -114,33 +116,37 @@ This has the same behavior as `search-forward'."
 
 (defmacro elisp-autofmt-with-emacs--with-suppressed-message (&rest body)
   "[internal] Run BODY with the message function disabled entirely."
+  (declare
+   (indent 1))
   `(elisp-autofmt-with-emacs--with-advice 'message :override '(lambda (&rest args) nil)
                                           ,@body))
 
 
 (defmacro elisp-autofmt-with-emacs--with-suppressed-message-advice (function-sym &rest body)
   "[internal] Advise FUNCTION-SYM to run BODY with `message' disabled."
+  (declare
+   (indent 1))
   `(elisp-autofmt-with-emacs--with-advice ,function-sym :around
                                           '(lambda (fn-orig &rest args)
                                              (elisp-autofmt-with-emacs--with-suppressed-message
-                                              (apply fn-orig args)))
+                                                 (apply fn-orig args)))
                                           ,@body))
 
 
 (defmacro elisp-autofmt-with-emacs--without-progress-reporter (&rest body)
   "[internal] Run BODY with the progress reporter with `message' disabled."
-  `(elisp-autofmt-with-emacs--with-suppressed-message-advice
-    'make-progress-reporter
-    (elisp-autofmt-with-emacs--with-suppressed-message-advice
-     'progress-reporter-update
-     (elisp-autofmt-with-emacs--with-suppressed-message-advice 'progress-reporter-done
-                                                               ,@body))))
+  (declare
+   (indent 1))
+  `(elisp-autofmt-with-emacs--with-suppressed-message-advice 'make-progress-reporter
+     (elisp-autofmt-with-emacs--with-suppressed-message-advice 'progress-reporter-update
+       (elisp-autofmt-with-emacs--with-suppressed-message-advice 'progress-reporter-done
+         ,@body))))
 
 (defun elisp-autofmt-with-emacs--indent-region (beg end &optional column)
   "Run `indent-region' from BEG, END and COLUMN.
 This runs without a progress reporter."
   (elisp-autofmt-with-emacs--without-progress-reporter
-   (indent-region beg end column)))
+      (indent-region beg end column)))
 
 
 (defun elisp-autofmt-with-emacs--next-long-line ()
@@ -247,7 +253,6 @@ PT is typically the `(point)'."
 
 (defun elisp-autofmt-with-emacs--line-break-sexp-with-limit-kw-pair (limit)
   (let ((ofs 0)
-
         (beg-limit (point)))
     (let ((beg (elisp-autofmt-with-emacs--syntax-prev-bracket (point))))
       (when beg
