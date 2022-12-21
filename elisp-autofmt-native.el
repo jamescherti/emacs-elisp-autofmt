@@ -140,7 +140,7 @@ This has the same behavior as `search-forward'."
 This runs without a progress reporter."
   ;; Fake the mini-buffer being enabled, so as not to run the progress reporter.
   (elisp-autofmt-native--with-advice 'minibufferp :override (lambda (&rest args) t)
-                                         (indent-region beg end column)))
+                                     (indent-region beg end column)))
 
 (defun elisp-autofmt-native--indent-region-expanded (beg end &optional column)
   "Run `indent-region' from BEG, END and COLUMN.
@@ -158,7 +158,7 @@ This runs without a progress reporter."
 
   ;; Fake the mini-buffer being enabled, so as not to run the progress reporter.
   (elisp-autofmt-native--with-advice 'minibufferp :override (lambda (&rest args) t)
-                                         (indent-region beg end column)))
+                                     (indent-region beg end column)))
 
 (defun elisp-autofmt-native--next-long-line ()
   "Moves the point to the beginning of the next line exceeding `fill-column'."
@@ -357,9 +357,7 @@ EOL use the (line-end-position) which is maintained even when lines are split."
     (goto-char bol)
 
     ;; Wrap all.
-    (setq
-     ofs
-     (elisp-autofmt-native--line-break-sexp-with-limit line-join-candidate-extra eol))
+    (setq ofs (elisp-autofmt-native--line-break-sexp-with-limit line-join-candidate-extra eol))
 
     (unless (zerop ofs)
       (setq eol (+ eol ofs)))
@@ -469,9 +467,7 @@ EOL represents the line-ending for BEG."
                   (let ((is-multi-line nil))
                     ;; Needed for the search to work.
                     (when (elisp-autofmt-native--search-forward-open-sexp-only-code eol)
-                      (let
-                          ((sexpr-end
-                            (elisp-autofmt-native--syntax-find-end-from-beg (point))))
+                      (let ((sexpr-end (elisp-autofmt-native--syntax-find-end-from-beg (point))))
                         (when sexpr-end
                           (when (<= eol sexpr-end)
                             (setq is-multi-line t)))))
