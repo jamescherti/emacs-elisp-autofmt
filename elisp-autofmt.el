@@ -884,6 +884,7 @@ This has the same behavior as `search-forward'."
 
 (defun xx--extract-tabs-as-markers ()
   (goto-char (point-max))
+  (message "Trying\n")
   (let ((result (list)))
     (let ((positions (list)))
       (while (search-backward "\t"
@@ -891,24 +892,28 @@ This has the same behavior as `search-forward'."
 	                      t)
         (let ((pt (match-beginning 0)))
           (unless (elisp-autofmt--is-comment-or-string pt)
-            (push positions pt)
+            (push pt positions )
             (message "%S"
 	             (point)))))
       (when positions
         (let ((ofs 0))
           (while positions
-            (let ((pos (pop positions)))
-              (setq ofs (1+ ofs))
+            (let ((pt (pop positions)))
               (let ((pt-x (- pt ofs)))
                 (push (set-marker (make-marker) pt-x) result)
-                (delete-region (1- pt-x)  pt-x)
-                ))
-            )
-          )
-        ()
-        )
-      )
+                (delete-region pt-x (1+ pt-x))
+              (setq ofs (1+ ofs))))))))
     result))
+
+(defun xx--would-wrapping-fit (beg end eol)
+  ""
+  (let ((line-content-length (1+ (- eol end))))
+    (let ((prev-eol (1- beg)))
+      (goto-char prev-eol)
+      (let ((prev-bol (line-beginning-position)))
+        (let ((prev-line-width (- prev-eol prev-bol)))
+          (printf "%d %d\n" prev-line-width line-content-length)
+          (< (+ prev-line-width line-content-length) fill-column))))))
 
 (defun elisp-autofmt--replace-buffer-contents-with-indent-and-line-wrap (buf)
   (let ((buf-dst (current-buffer)))
@@ -920,9 +925,8 @@ This has the same behavior as `search-forward'."
       (setq indent-tabs-mode nil)
       (setq fill-column 99)
 
-      (let ((markers (xx--extract-tabs-as-markers)))
-        ;; (printf "MARKERS: %S\n" markers)
-        (when nil
+      (let ((line-join-candidate-markers (xx--extract-tabs-as-markers)))
+        (when t
           (elisp-autofmt-indent-region (point-min) (point-max) nil)
 
           (goto-char (point-min))
@@ -940,7 +944,32 @@ This has the same behavior as `search-forward'."
                 ;; Re-scan the lines in-case multiple wrapping is needed.
 
                 ;; TODO: forward-line may fail in rare cases.
-                (forward-line -1))))))))
+                (forward-line -1)))))
+
+;; (setq line-join-candidate-markers (nreverse line-join-candidate-markers))
+        (while line-join-candidate-markers
+          ;; This will always be at the line beginning.
+
+          ;; Note that these markers are "NEVER" added after comments,
+          ;; so there is no risk of joining back into a comment.
+          (let*
+              (
+(beg (progn
+                       (goto-char (marker-position (pop line-join-candidate-markers)))
+                       (line-beginning-position)))
+               (eol (line-end-position))
+
+                (end (progn (skip-chars-forward "[:blank:]" eol)
+                            (point))))
+
+            (when (xx--would-wrapping-fit beg end eol)
+              (let ((prev-eol (1- beg)))
+                (delete-region prev-eol end)
+                (goto-char prev-eol)
+                (insert " "))))
+          )
+        )))
+
   (elisp-autofmt--replace-buffer-contents-with-fastpath buf))
 
 (defun elisp-autofmt--region-impl (stdout-buffer stderr-buffer &optional assume-file-name)
