@@ -68,6 +68,8 @@ def main():
             if returncode != 0:
                 sys.stderr.write(stderr.decode('utf-8'))
                 return
+            if stderr:
+                sys.stderr.write(stderr.decode('utf-8'))
             # print(returncode, stdout, stderr)
             #
             output = stdout.decode('utf-8')

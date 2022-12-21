@@ -30,9 +30,18 @@
   "Configure emacs-lisp auto-formatting behavior."
   :group 'tools)
 
-(defcustom elisp-autofmt-use-emacs-code-style t
-  "When non nil, generate function definitions for the auto-formatter to use."
-  :type 'boolean)
+(defcustom elisp-autofmt-style 'native
+  "The formatting style to use."
+  :type
+  (list
+   'choice
+   (list
+    'const
+    :tag "Native (Emacs indentation, slow)"
+    'native)
+   (list 'const :tag "Fixed (Fixed indentation, fast)" 'fixed)
+   ;;
+   ))
 
 (defcustom elisp-autofmt-empty-line-max 2
   "The maximum number of blank lines to preserve."
@@ -166,8 +175,8 @@ Any `stderr' is output a message and is interpreted as failure."
             (let ((exit-code (process-exit-status proc)))
               (cond
                ((not (zerop exit-code))
-                (message "elisp-autofmt: Command %S failed with exit code %d!"
-                         command-with-args exit-code)
+                (message "elisp-autofmt: Command %S failed with exit code %d!" command-with-args
+                         exit-code)
                 nil)
                (t
                 ;; Do nothing.
@@ -236,10 +245,10 @@ Any `stderr' is output a message and is interpreted as failure."
     "\""
     (symbol-name sym-ty)
     "\"")
- ", "
- (elisp-autofmt--cache-api-val-as-str (car arity))
- ", "
- (elisp-autofmt--cache-api-val-as-str (cdr arity))
+   ", "
+   (elisp-autofmt--cache-api-val-as-str (car arity))
+   ", "
+   (elisp-autofmt--cache-api-val-as-str (cdr arity))
    ;; Dictionary for additional hints.
    ", {}],\n"))
 
@@ -292,7 +301,8 @@ When INCLUDE-PRIVATE is nil, exclude functions with \"--\" in their names."
                           ;; (not (commandp (symbol-function sym-id)))
                           ;; Is it built-in? (speeds up accessing the file-path which is slow).
                           (subrp sym-fn)
-                          (or (null auto-load-pkg) (not
+                          (or (null auto-load-pkg)
+                              (not
                                (member auto-load-pkg elisp-autofmt-ignore-autoload-packages))))
                  ;; (autoload sym-id)
 
@@ -576,8 +586,9 @@ Optional argument ASSUME-FILE-NAME overrides the file name used for this buffer.
             ;; Use the standard outpt.
             "--stdout"
             ;; Follow the 'fill-column' setting.
-            (format "--fmt-fill-column=%d" (cond
-                     (elisp-autofmt-use-emacs-code-style
+            (format "--fmt-fill-column=%d"
+                    (cond
+                     ((eq elisp-autofmt-style 'native)
                       0)
                      (t
                       fill-column)))
@@ -647,18 +658,18 @@ Optional argument ASSUME-FILE-NAME overrides the file name used for this buffer.
         (cond
          ((or (not (eq exit-code 2)) stderr-as-string pipe-err-as-string)
           (when pipe-err-as-string
-            (message "elisp-autofmt: error code %d, sending input (%s)"
-                     exit-code pipe-err-as-string))
+            (message "elisp-autofmt: error code %d, sending input (%s)" exit-code
+                     pipe-err-as-string))
           (when stderr-as-string
             (message "elisp-autofmt: error code %d, output\n%s" exit-code stderr-as-string))
 
           (when elisp-autofmt-extra-debug-info
-            (message "elisp-autofmt: Command %S failed with exit code %d!"
-                     command-with-args exit-code))
+            (message "elisp-autofmt: Command %S failed with exit code %d!" command-with-args
+                     exit-code))
           nil)
          (t
-          ;; Otherwise `elisp-autofmt.py' handled wrapping.
-          (when elisp-autofmt-use-emacs-code-style
+          ;; Otherwise `elisp-autofmt.py' handled wrapping (known as "fixed").
+          (when (eq elisp-autofmt-style 'native)
             (require 'elisp-autofmt-native)
             (elisp-autofmt-native stdout-buffer))
 

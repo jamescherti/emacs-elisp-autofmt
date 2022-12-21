@@ -9,38 +9,46 @@
 ;; Version: 0.1
 ;; Package-Requires: ((emacs "28.1"))
 
+;;; Commentary:
+
+;; Implements `elisp-autofmt-style' "native" style which indents and wrap lines
+;; using native Emacs native indentation.
+
 ;;; Code:
 
-(defun printf (&rest args)
-  (princ (apply #'format args)
-         #'external-debugging-output))
+;; ---------------------------------------------------------------------------
+;; Internal Development Utilities
 
+;; Use during development only.
+(defconst elisp-autofmt-native--paranoid-sanity-checks t)
 
-(defmacro with-timer (title &rest forms)
-  "Run the given FORMS, counting the elapsed time.
-A message including the given TITLE and the corresponding elapsed
-time is displayed."
+(when elisp-autofmt-native--paranoid-sanity-checks
+  (defun printf (&rest args)
+    "Debug printing using ARGS."
+    (princ (apply #'format args)
+           #'external-debugging-output)))
+
+;; ---------------------------------------------------------------------------
+;; Internal Generic Utilities
+
+(defmacro elisp-autofmt-native--with-advice (fn-orig where fn-advice &rest body)
+  "Execute BODY with advice added WHERE using FN-ADVICE is added to FN-ORIG."
   (declare
-   (indent 1))
-  (let ((nowvar (make-symbol "now"))
-        (body
-         `(progn
-            ,@forms)))
-    `(let ((,nowvar (current-time)))
-       (printf "%s..." ,title)
-       (prog1
-           ,body
-         (let ((elapsed (float-time (time-subtract (current-time) ,nowvar))))
-           (printf "%s... done (%.3fs)\n" ,title elapsed))))))
+   (indent 3))
+  `(let ((fn-advice-var ,fn-advice))
+     (unwind-protect (progn
+                       (advice-add ,fn-orig ,where fn-advice-var)
+                       ,@body)
+       (advice-remove ,fn-orig fn-advice-var))))
 
 
 ;; ---------------------------------------------------------------------------
 ;; Internal Syntax Table Utilities
 
 (defun elisp-autofmt-native--forward-sexp-with-limit (limit)
-  "Move forward one sibling S-expression, within limit."
+  "Move forward one sibling S-expression, within LIMIT."
   (let ((pos-init (point)))
-    (condition-case err
+    (condition-case _err
         (progn
           (forward-sexp)
           t)
@@ -56,9 +64,9 @@ time is displayed."
       t))))
 
 (defun elisp-autofmt-native--backward-sexp-with-limit (limit)
-  "Move backward one sibling S-expression, within limit."
+  "Move backward one sibling S-expression, within LIMIT."
   (let ((pos-init (point)))
-    (condition-case err
+    (condition-case _err
         (progn
           (backward-sexp)
           t)
@@ -74,7 +82,7 @@ time is displayed."
       t))))
 
 (defun elisp-autofmt-native--is-comment-or-string (pt)
-  "Is string or comment."
+  "Is string or comment at PT."
   (let ((state (syntax-ppss pt)))
     (or (nth 3 state) (nth 4 state))))
 
@@ -87,6 +95,7 @@ PT is typically the `(point)'."
     beg))
 
 (defun elisp-autofmt-native--syntax-find-end-from-beg (beg)
+  "Return the end bracket matching BEG."
   ;; Note that `end' may be nil for un-matched brackets.
   ;; The caller must handle this case.
   (let ((end
@@ -122,25 +131,32 @@ This has the same behavior as `search-forward'."
    (t
     nil)))
 
+
+;; ---------------------------------------------------------------------------
+;; Internal Cell as List Store Function
+
+(defsubst elisp-autofmt-native--cons-push-item (newelt cons-place)
+  "Push NEWELT into CONS-PLACE."
+  (setcar cons-place (cons newelt (car cons-place))))
+
+(defsubst elisp-autofmt-native--cons-wrap (ls)
+  "Wrap LS into a cons cell."
+  (cons ls nil))
+
+(defsubst elisp-autofmt-native--cons-unwrap (cons-place)
+  "Unwrap CONS-PLACE into a list."
+  (car cons-place))
+
 ;; ---------------------------------------------------------------------------
 ;; Internal Functions
-
-(defmacro elisp-autofmt-native--with-advice (fn-orig where fn-advice &rest body)
-  "Execute BODY with advice added WHERE using FN-ADVICE temporarily added to FN-ORIG."
-  (declare
-   (indent 1))
-  `(let ((fn-advice-var ,fn-advice))
-     (unwind-protect (progn
-                       (advice-add ,fn-orig ,where fn-advice-var)
-                       ,@body)
-       (advice-remove ,fn-orig fn-advice-var))))
 
 (defun elisp-autofmt-native--indent-region (beg end &optional column)
   "Run `indent-region' from BEG, END and COLUMN.
 This runs without a progress reporter."
   ;; Fake the mini-buffer being enabled, so as not to run the progress reporter.
-  (elisp-autofmt-native--with-advice 'minibufferp :override (lambda (&rest args) t)
-                                     (indent-region beg end column)))
+  (elisp-autofmt-native--with-advice 'minibufferp :override
+                                     (lambda (&rest _args) t)
+    (indent-region beg end column)))
 
 (defun elisp-autofmt-native--indent-region-expanded (beg end &optional column)
   "Run `indent-region' from BEG, END and COLUMN.
@@ -157,15 +173,14 @@ This runs without a progress reporter."
               (setq end sexpr-end)))))))
 
   ;; Fake the mini-buffer being enabled, so as not to run the progress reporter.
-  (elisp-autofmt-native--with-advice 'minibufferp :override (lambda (&rest args) t)
-                                     (indent-region beg end column)))
+  (elisp-autofmt-native--with-advice 'minibufferp :override
+                                     (lambda (&rest _args) t)
+    (indent-region beg end column)))
 
-(defun elisp-autofmt-native--next-long-line ()
-  "Moves the point to the beginning of the next line exceeding `fill-column'."
-  (let ((result nil)
-        (pos-init (point)))
+(defun elisp-autofmt-native--forward-until-long-line ()
+  "Move the point to the beginning of the next line exceeding `fill-column'."
+  (let ((result nil))
     (beginning-of-line)
-    (forward-line 1)
     (while (and (null result)
                 (not (eobp)))
       (let ((eol (line-end-position)))
@@ -181,7 +196,6 @@ This runs without a progress reporter."
 (defun elisp-autofmt-native--indent-at-point (pt)
   "A version of `syntax-ppss' to match curly braces.
 PT is typically the `(point)'."
-
   (save-excursion
     (goto-char pt)
     (let ((beg (line-beginning-position)))
@@ -190,6 +204,7 @@ PT is typically the `(point)'."
       (- (point) beg))))
 
 (defun elisp-autofmt-native--wrap-long-line-at-point-by-parent ()
+  "Wrap arguments onto the next line in parent S-expressions to reduce right shift."
   (let ((beg (elisp-autofmt-native--syntax-prev-bracket (point)))
         (pt-prev (point))
         (changed nil))
@@ -247,55 +262,27 @@ PT is typically the `(point)'."
                 (setq changed t)))))))
     changed))
 
-(defun elisp-autofmt-native--line-break-sexp-with-limit (line-join-candidate-extra limit)
-  "Split up sibling expressions after point until LIMIT."
-  (let ((ofs 0))
-
-    (let ((pos-prev (point))
-          (is-kw-prev (eq ?: (char-after (point))))
-          (is-kw nil)
-          (newline-prev nil))
-
-      ;; The moons are aligned, we can break the line into small parts.
-      (while (and (< (point) limit)
-                  (elisp-autofmt-native--forward-sexp-with-limit limit))
-        (when (< (point) limit)
-
-          (save-excursion
-            (goto-char pos-prev)
-            (skip-chars-forward "[:blank:]")
-
-            (setq is-kw (eq ?: (char-after (point)))))
-
-          ;; Only break if this is not the last argument.
-          ;; (error "%s" (char-to-string (char-after (point))))
-          (setq newline-prev nil)
-          (when (eq ?\s (char-after (point)))
-            (insert "\n")
-            (setq newline-prev t)
-
-            (when is-kw-prev
-              (setcdr
-               line-join-candidate-extra
-               (cons (set-marker (make-marker) pos-prev) (cdr line-join-candidate-extra)))))
-          (setq ofs (1+ ofs)))
-        (setq pos-prev (point))
-        (setq is-kw-prev is-kw))
-
-      (when (and is-kw-prev
-                 newline-prev)
-        (setcdr
-         line-join-candidate-extra
-         (cons (set-marker (make-marker) pos-prev) (cdr line-join-candidate-extra)))))
-
+(defun elisp-autofmt-native--line-break-sexp-with-limit (maybe-join limit)
+  "Split up sibling expressions after point until LIMIT.
+MAYBE-JOIN collects lines that may be joined."
+  (let ((ofs 0)
+        (pt-prev-sym-beg (point)))
+    (while (and (< (point) limit)
+                (elisp-autofmt-native--forward-sexp-with-limit limit))
+      (when (< (point) limit)
+        (when (eq ?\s (char-after (point)))
+          (insert "\n")
+          (when (eq ?: (char-after pt-prev-sym-beg))
+            (elisp-autofmt-native--cons-push-item (set-marker (make-marker) (point)) maybe-join)))
+        (setq pt-prev-sym-beg (1+ (point)))
+        (setq ofs (1+ ofs))))
     ofs))
 
-(defun
-    elisp-autofmt-native--wrap-long-line-at-point-by-splitting-impl
-    (line-join-candidate-extra bol-override bol eol)
+(defun elisp-autofmt-native--wrap-line-at-point-impl (bol-override bol eol maybe-join)
   "Find any S-expression on this line with multiple arguments and split it.
 Optionally use BOL-OVERRIDE to override BOL (beginning-of-line).
-EOL use the (line-end-position) which is maintained even when lines are split."
+EOL use the (line-end-position) which is maintained even when lines are split.
+MAYBE-JOIN collects lines that may be joined."
   (save-excursion
     ;; FIXME: this line may be a comment or a string.
     (let ((changed nil)
@@ -315,11 +302,7 @@ EOL use the (line-end-position) which is maintained even when lines are split."
               (setq eol
                     (min eol (1- end)))
 
-              (let
-                  ((ofs
-                    (elisp-autofmt-native--line-break-sexp-with-limit
-                     line-join-candidate-extra
-                     eol)))
+              (let ((ofs (elisp-autofmt-native--line-break-sexp-with-limit maybe-join eol)))
                 (unless (zerop ofs)
                   (setq changed t)
                   (setq eol (+ ofs eol))
@@ -338,41 +321,39 @@ EOL use the (line-end-position) which is maintained even when lines are split."
                    (< bol-override eol))
           (setq
            changed
-           (elisp-autofmt-native--wrap-long-line-at-point-by-splitting-impl
-            line-join-candidate-extra
-            bol-override
-            bol
-            eol)))
+           (elisp-autofmt-native--wrap-line-at-point-impl bol-override bol eol maybe-join)))
 
         changed))))
 
-(defun elisp-autofmt-native--wrap-long-line-at-point-by-splitting (line-join-candidate-extra)
-  (let ((bol (line-beginning-position))
+(defun elisp-autofmt-native--wrap-long-line-at-point-by-split (maybe-join)
+  "Wraps line, adding lines that may be joined back to MAYBE-JOIN."
+
+  (when elisp-autofmt-native--paranoid-sanity-checks
+    (unless (eq (line-beginning-position) (point))
+      (error "Point was not at the beginning of the line")))
+
+  (let ((bol (point))
         (eol (line-end-position))
-        (changed nil)
-        (ofs 0))
+        (changed nil))
+    ;; First attempt to split top-level expressions,
+    ;; if there are multiple expressions on this line.
+    (let ((ofs (elisp-autofmt-native--line-break-sexp-with-limit maybe-join eol)))
+      (cond
+       ((zerop ofs)
+        ;; If the S-expression was not on this line,
+        ;; simply split all items in this S-expression.
+        (setq changed (elisp-autofmt-native--wrap-line-at-point-impl nil bol eol maybe-join)))
+       (t
+        (setq changed t)
+        (setq eol (+ eol ofs))
+        ;; TODO: investigate why this is needed.
+        (unless (elisp-autofmt-native--wrap-line-at-point-impl nil bol eol maybe-join)
+          ;; Only indent if the prior function did nothing (as it would have indented).
+          (elisp-autofmt-native--indent-region bol eol)))))
 
-    ;; If the S-expression was not on this line,
-    ;; simply split all items in this S-expression.
-    (goto-char bol)
+    changed))
 
-    ;; Wrap all.
-    (setq ofs (elisp-autofmt-native--line-break-sexp-with-limit line-join-candidate-extra eol))
-
-    (unless (zerop ofs)
-      (setq eol (+ eol ofs)))
-
-    (cond
-     (changed
-      (elisp-autofmt-native--indent-region bol eol))
-     (t
-      (elisp-autofmt-native--wrap-long-line-at-point-by-splitting-impl
-       line-join-candidate-extra
-       nil
-       bol
-       eol)))))
-
-(defun elisp-autofmt-native--extract-tabs-as-markers ()
+(defun elisp-autofmt-native--extract-join-markers ()
   "Extract TAB characters as markers for soft indent (re-wrap as needed)."
   (goto-char (point-max))
   (let ((result (list)))
@@ -387,9 +368,9 @@ EOL use the (line-end-position) which is maintained even when lines are split."
         (let ((ofs 0))
           (while positions
             (let ((pt (pop positions)))
-              (let ((pt-x (- pt ofs)))
-                (push (set-marker (make-marker) pt-x) result)
-                (delete-region pt-x (1+ pt-x))
+              (let ((pt-ofs (- pt ofs)))
+                (push (set-marker (make-marker) pt-ofs) result)
+                (delete-region pt-ofs (1+ pt-ofs))
                 (setq ofs (1+ ofs))))))))
     result))
 
@@ -406,54 +387,58 @@ EOL represents the line-ending for BEG."
 
 (defun elisp-autofmt-native--format-current-buffer ()
   "Indent and wrap lines for the current buffer."
-  (let ((line-join-candidate-markers (elisp-autofmt-native--extract-tabs-as-markers))
-        (line-join-candidate-extra (cons nil nil)))
+  (let
+      ((maybe-join
+        (elisp-autofmt-native--cons-wrap (elisp-autofmt-native--extract-join-markers))))
     (let ((this-line-length 0))
 
       (elisp-autofmt-native--indent-region (point-min) (point-max) nil)
 
       (let ((last-state (cons 0 0)))
         (goto-char (point-min))
-        (while (setq this-line-length (elisp-autofmt-native--next-long-line))
-          (unless (and (eq (car last-state) (point))
-                       (eq (cdr last-state) this-line-length))
+        (while (setq this-line-length (elisp-autofmt-native--forward-until-long-line))
+          (cond
+           ((and (eq (car last-state) (point))
+                 (eq (cdr last-state) this-line-length))
+            ;; Indenting didn't change the line length, continue.
+            (forward-line 1))
+           (t
             (setcar last-state (point))
             (setcdr last-state this-line-length)
-            (when (save-excursion
-                    (elisp-autofmt-native--wrap-long-line-at-point-by-splitting
-                     line-join-candidate-extra))
-              ;; Re-scan the lines in-case multiple wrapping is needed.
-              (forward-line -1)))))
+            (unless (save-excursion
+                      (elisp-autofmt-native--wrap-long-line-at-point-by-split maybe-join))
+              ;; Could do nothing, move to the next line.
+              (forward-line 1))))))
 
       (let ((last-state (cons 0 0)))
         (goto-char (point-min))
-        (while (setq this-line-length (elisp-autofmt-native--next-long-line))
-          (unless (and (eq (car last-state) (point))
-                       (eq (cdr last-state) this-line-length))
+        (while (setq this-line-length (elisp-autofmt-native--forward-until-long-line))
+          (cond
+           ((and (eq (car last-state) (point))
+                 (eq (cdr last-state) this-line-length))
+            (forward-line 1))
+           (t
             (setcar last-state (point))
             (setcdr last-state this-line-length)
-            (when (save-excursion
-                    (elisp-autofmt-native--wrap-long-line-at-point-by-parent))
-              (forward-line -1))))))
+            (unless (save-excursion
+                      (elisp-autofmt-native--wrap-long-line-at-point-by-parent))
+              ;; Could do nothing, move to the next line.
+              (forward-line 1)))))))
 
-    (let ((line-join-candidate-extra-list (cdr line-join-candidate-extra)))
-      (when line-join-candidate-extra-list
-        (while line-join-candidate-extra-list
-          (push (pop line-join-candidate-extra-list) line-join-candidate-markers)))
-      (setq line-join-candidate-markers
-            (sort
-             line-join-candidate-markers
-             (lambda (a b)
-               ;; TODO: confirm order is OK.
-               (< (marker-position a) (marker-position b))))))
+    (setq maybe-join
+          (sort
+           (elisp-autofmt-native--cons-unwrap maybe-join)
+           (lambda (a b)
+             ;; TODO: confirm order is OK.
+             (< (marker-position a) (marker-position b)))))
 
-    (while line-join-candidate-markers
+    (while maybe-join
       ;; This will always be at the line beginning.
       ;; Note that these markers are "NEVER" added after comments,
       ;; so there is no risk of joining back into a comment.
       (let* ((beg
               (progn
-                (goto-char (marker-position (pop line-join-candidate-markers)))
+                (goto-char (marker-position (pop maybe-join)))
                 (line-beginning-position)))
              (eol (line-end-position))
              (end
@@ -463,11 +448,13 @@ EOL represents the line-ending for BEG."
 
         ;; Check the line wrapped does NOT contain an S-expression that is it's self multi-line.
         (unless (save-excursion
-                  (goto-char beg)
+                  (goto-char end)
                   (let ((is-multi-line nil))
                     ;; Needed for the search to work.
                     (when (elisp-autofmt-native--search-forward-open-sexp-only-code eol)
-                      (let ((sexpr-end (elisp-autofmt-native--syntax-find-end-from-beg (point))))
+                      (let
+                          ((sexpr-end
+                            (elisp-autofmt-native--syntax-find-end-from-beg (1- (point)))))
                         (when sexpr-end
                           (when (<= eol sexpr-end)
                             (setq is-multi-line t)))))
@@ -490,6 +477,11 @@ EOL represents the line-ending for BEG."
 
           (when (elisp-autofmt-native--would-wrapping-fit beg end eol)
             (let ((prev-eol (1- beg)))
+              (when elisp-autofmt-native--paranoid-sanity-checks
+                (let ((str (buffer-substring-no-properties prev-eol end)))
+                  (unless (string-empty-p (string-trim-right str))
+                    (elisp-autofmt-native--printf "\n%s\n" str)
+                    (error "Attempted to join lines but removed non-white-space characters!"))))
               (delete-region prev-eol end)
               (goto-char prev-eol)
               (insert " "))))))))
@@ -500,11 +492,8 @@ EOL represents the line-ending for BEG."
 ;;;###autoload
 (defun elisp-autofmt-native (buf)
   "Format BUF using settings from the current buffer."
-  (let ((buf-dst (current-buffer))
-        (orig-fill-column fill-column))
-
-    ;; (message "%d\n" fill-column)
-
+  (let ((orig-fill-column fill-column)
+        (orig-lisp-indent-function lisp-indent-function))
     (with-current-buffer buf
       ;; TODO: turn undo on later?
       (setq-local buffer-undo-list t)
@@ -513,6 +502,7 @@ EOL represents the line-ending for BEG."
 
       (setq-local indent-tabs-mode nil)
       (setq-local fill-column orig-fill-column)
+      (setq-local lisp-indent-function orig-lisp-indent-function)
 
       (elisp-autofmt-native--format-current-buffer))))
 

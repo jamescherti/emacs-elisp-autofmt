@@ -193,8 +193,19 @@ def apply_relaxed_wrap_when_multiple_args_any(node_parent: NdSexp, do_custom_wra
 
 
 def tag_soft_wrap(node_parent: NdSexp, nl: List[bool]) -> None:
-    for i, node in enumerate(node_parent.nodes_only_code):
+    # Clear soft wrap when there is an all-or-nothing hint.
+    i_min = 0
+    i_max = len(node_parent.nodes_only_code)
+    if node_parent.wrap_all_or_nothing_hint:
+        if node_parent.count_nodes_after_wrap_hint() > 1:
+            # Don't soft wrap multiple arguments back as we want all or nothing.
+            i_max = node_parent.index_wrap_hint
+    for i in range(i_min, i_max):
+        node = node_parent.nodes_only_code[i]
         if nl[i] is False and node.force_newline is True:
+            # if isinstance(node, NdSexp):
+            #     if node.is_multiline():
+            #         break
             node.force_newline_is_soft |= True
 
 
@@ -264,6 +275,10 @@ def apply_rules(defs: Defs, node_parent: NdSexp, do_custom_wrap: bool) -> None:
     # Optional
     if node_parent.nodes_only_code and node_parent.brackets == '()':
         node = node_parent.nodes[0]
+        do_force_line_is_soft = False
+        symbol_type = 'func'
+        nargs_min = 0
+        nargs_max = 'many'
         if isinstance(node, NdSymbol):
 
             node_parent.index_wrap_hint = 1
@@ -277,6 +292,8 @@ def apply_rules(defs: Defs, node_parent: NdSexp, do_custom_wrap: bool) -> None:
                 else:
                     node_parent.index_wrap_hint = 2
                 node_parent.wrap_all_or_nothing_hint = True
+                if not do_custom_wrap:
+                    do_force_line_is_soft = True
 
             elif node.data in {
                     'cl-letf',
@@ -375,26 +392,7 @@ def apply_rules(defs: Defs, node_parent: NdSexp, do_custom_wrap: bool) -> None:
                         # emacs it's self would have difficulty in calculating.
                         # It can always merge the lines if they fit.
                         if not do_custom_wrap:
-                            if symbol_type == 'macro':
-                                apply_relaxed_wrap_when_multiple_args_any(node_parent, do_custom_wrap)
-                            elif symbol_type == 'special':
-                                nl = [node.force_newline for node in node_parent.nodes_only_code]
-                                apply_relaxed_wrap_when_multiple_args_any(node_parent, do_custom_wrap)
-                                tag_soft_wrap(node_parent, nl)
-                                del nl
-                            else:
-                                # Functions.
-                                if node_parent.index_wrap_hint > 1:
-                                    if nargs_max == 'many':
-                                        nl = [node.force_newline for node in node_parent.nodes_only_code]
-                                        apply_relaxed_wrap_when_multiple_args_any(node_parent, do_custom_wrap)
-                                        tag_soft_wrap(node_parent, nl)
-                                        del nl
-                                    elif nargs_min != nargs_max:
-                                        nl = [node.force_newline for node in node_parent.nodes_only_code]
-                                        apply_relaxed_wrap_when_multiple_args(node_parent, do_custom_wrap)
-                                        tag_soft_wrap(node_parent, nl)
-                                        del nl
+                            do_force_line_is_soft = True
 
                         # TODO: detect a way to wrap macros that expand the remaining body argument.
                         # if nargs_max in {'many', 'unevalled'} and nargs_min != 0:
@@ -422,6 +420,30 @@ def apply_rules(defs: Defs, node_parent: NdSexp, do_custom_wrap: bool) -> None:
                     if LOG_MISSING_DEFS is not None:
                         with open(LOG_MISSING_DEFS, 'a', encoding='utf-8') as fh:
                             fh.write('Missing: {:s}\n'.format(node.data))
+
+            if do_force_line_is_soft:
+                if symbol_type == 'macro':
+                    if nargs_min != nargs_max:
+                        apply_relaxed_wrap_when_multiple_args_any(node_parent, do_custom_wrap)
+                elif symbol_type == 'special':
+                    if nargs_min != nargs_max:
+                        nl = [node.force_newline for node in node_parent.nodes_only_code]
+                        apply_relaxed_wrap_when_multiple_args_any(node_parent, do_custom_wrap)
+                        tag_soft_wrap(node_parent, nl)
+                        del nl
+                else:
+                    # Functions.
+                    if node_parent.index_wrap_hint > 1:
+                        if nargs_max == 'many':
+                            nl = [node.force_newline for node in node_parent.nodes_only_code]
+                            apply_relaxed_wrap_when_multiple_args_any(node_parent, do_custom_wrap)
+                            tag_soft_wrap(node_parent, nl)
+                            del nl
+                        elif nargs_min != nargs_max:
+                            nl = [node.force_newline for node in node_parent.nodes_only_code]
+                            apply_relaxed_wrap_when_multiple_args(node_parent, do_custom_wrap)
+                            tag_soft_wrap(node_parent, nl)
+                            del nl
 
     for node in node_parent.nodes_only_code:
         if isinstance(node, NdSexp):
@@ -729,6 +751,10 @@ class NdSexp(Node):
             if node.force_newline:
                 return True
         return False
+
+    def count_nodes_after_wrap_hint(self) -> bool:
+        count = len(self.nodes_only_code) - self.index_wrap_hint
+        return max(0, count)
 
     def node_last_for_trailing_parens_test(self) -> Optional[Node]:
         '''
