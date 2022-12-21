@@ -192,6 +192,12 @@ def apply_relaxed_wrap_when_multiple_args_any(node_parent: NdSexp, do_custom_wra
         apply_relaxed_wrap(node_parent, do_custom_wrap)
 
 
+def tag_soft_wrap(node_parent: NdSexp, nl: List[bool]):
+    for i, node in enumerate(node_parent.nodes_only_code):
+        if nl[i] is False and node.force_newline is True:
+            node.force_newline_is_soft = True
+
+
 def parse_local_defs(defs: Defs, node_parent: NdSexp) -> None:
     # Extract the number of functions from local definitions.
     # Currently only used so we can break the number of arguments at '&rest'
@@ -370,14 +376,23 @@ def apply_rules(defs: Defs, node_parent: NdSexp, do_custom_wrap: bool) -> None:
                         # It can always merge the lines if they fit.
                         if not do_custom_wrap:
                             if symbol_type in {'macro', 'special'}:
+                                nl = [node.force_newline for node in node_parent.nodes_only_code]
                                 apply_relaxed_wrap_when_multiple_args_any(node_parent, do_custom_wrap)
+                                tag_soft_wrap(node_parent, nl)
+                                del nl
                             else:
                                 # Functions.
                                 if node_parent.index_wrap_hint > 1:
                                     if nargs_max == 'many':
+                                        nl = [node.force_newline for node in node_parent.nodes_only_code]
                                         apply_relaxed_wrap_when_multiple_args_any(node_parent, do_custom_wrap)
+                                        tag_soft_wrap(node_parent, nl)
+                                        del nl
                                     elif nargs_min != nargs_max:
+                                        nl = [node.force_newline for node in node_parent.nodes_only_code]
                                         apply_relaxed_wrap_when_multiple_args(node_parent, do_custom_wrap)
+                                        tag_soft_wrap(node_parent, nl)
+                                        del nl
 
                         # TODO: detect a way to wrap macros that expand the remaining body argument.
                         # if nargs_max in {'many', 'unevalled'} and nargs_min != 0:
@@ -618,11 +633,13 @@ class Node:
     '''Base class for all kinds of Lisp elements.'''
     __slots__ = (
         'force_newline',
+        'force_newline_is_soft',  # Only when `do_custom_wrap is False`
         'original_line',
         'test_blacklist',
     )
 
     force_newline: bool
+    force_newline_is_soft: bool
     original_line: int
     test_blacklist: bool
 
@@ -688,6 +705,7 @@ class NdSexp(Node):
     def __init__(self, line: int, brackets: str, nodes: Optional[List[Node]] = None):
         self.original_line = line
         self.force_newline = False
+        self.force_newline_is_soft = False
         self.prefix: str = ''
         self.brackets = brackets
         self.nodes = nodes or []
@@ -1099,15 +1117,19 @@ class NdSexp(Node):
                 if getattr(node, 'test_blacklist', False):
                     continue
 
-            if (
-                    node.force_newline or
-                    (
-                        node_prev_is_multiline and
-                        # Don't push trailing comments onto new line.
-                        not (isinstance(node, NdComment) and node.is_own_line is False)
-                    )
-            ):
-                if not ctx.is_newline:
+            is_soft_wrap = False
+            if not ctx.is_newline:
+                if node.force_newline:
+                    write_fn('\n')
+                    ctx.line += 1
+                    ctx.is_newline = True
+
+                    is_soft_wrap = node.force_newline_is_soft
+                elif (
+                    node_prev_is_multiline and
+                    # Don't push trailing comments onto new line.
+                        (not (isinstance(node, NdComment) and node.is_own_line is False))
+                ):
                     write_fn('\n')
                     ctx.line += 1
                     ctx.is_newline = True
@@ -1141,6 +1163,10 @@ class NdSexp(Node):
                 return
 
             line = ctx.line
+
+            if is_soft_wrap:
+                if ctx.cfg.do_custom_wrap:
+                    write_fn('\t')
 
             node.fmt(ctx, write_fn, level_next, test=test)
             node_prev_is_multiline = (line != ctx.line)
@@ -1182,6 +1208,7 @@ class NdWs(Node):
 
     def __init__(self, line: int):
         self.original_line = line
+        self.force_newline_is_soft = False
 
     def __repr__(self) -> str:
         return '{}(line={})'.format(
@@ -1221,6 +1248,7 @@ class NdComment(Node):
         self.data = data
         self.is_own_line = is_own_line
         self.force_newline = False
+        self.force_newline_is_soft = False
 
     def __repr__(self) -> str:
         return '{}(line={} \'{}\')'.format(
@@ -1260,6 +1288,7 @@ class NdString(Node):
         self.data = data
         self.lines = self.data.count('\n')
         self.force_newline = False
+        self.force_newline_is_soft = False
 
     def __repr__(self) -> str:
         return '{}(line={} \'{}\')'.format(
@@ -1301,6 +1330,7 @@ class NdSymbol(Node):
         self.original_line = line
         self.data = data
         self.force_newline = False
+        self.force_newline_is_soft = False
 
     def __repr__(self) -> str:
         return '{}(line={} \'{}\')'.format(

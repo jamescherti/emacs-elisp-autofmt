@@ -893,35 +893,7 @@ This has the same behavior as `search-forward'."
       (cond
        (do-kw-pairs
         ;; Wrap pairing up properties.
-        (setq ofs (elisp-autofmt--line-break-sexp-with-limit-kw-pair eol))
-
-        ;; (message "CH: %S\n"
-        ;;          (char-to-string (char-after (1+ (point)))))
-        ;; (let ((is-prop (eq ?: (char-after (point))))
-        ;;       (is-prop-prev nil))
-        ;;   (while (and
-        ;;           (elisp-autofmt-forward-sexp-with-limit eol)
-        ;;           (or
-        ;;            (null pt-prev)
-        ;;            (< pt-prev
-        ;;               eol)))
-        ;;     (setq is-prop (eq ?: (char-after (point))))
-
-        ;;     (message "CH B: %S\n"
-        ;;              (char-to-string (char-after (1+ (point)))))
-
-        ;;     (when (and
-        ;;            pt-prev
-        ;;            is-prop-prev)
-        ;;       (save-excursion
-        ;;         (goto-char pt-prev)
-        ;;         (insert "\n")
-        ;;         (setq eol (1+ eol))
-        ;;         (setq changed t)))
-
-        ;;     (setq pt-prev (point))
-        ;;     (setq is-prop-prev is-prop)))
-        )
+        (setq ofs (elisp-autofmt--line-break-sexp-with-limit-kw-pair eol)))
 
        (t
         ;; Wrap all.
@@ -946,24 +918,25 @@ This has the same behavior as `search-forward'."
       (setq indent-tabs-mode nil)
       (setq fill-column 99)
 
-      (elisp-autofmt-indent-region (point-min) (point-max) nil)
+      (when nil
+        (elisp-autofmt-indent-region (point-min) (point-max) nil)
 
-      (goto-char (point-min))
-      (while (elisp-autofmt--next-long-line fill-column)
-        (when (save-excursion
-                (elisp-autofmt--wrap-long-line-at-point-by-parent))
-          ;; TODO: forward-line may fail in rare cases.
-          (forward-line -1)))
-
-      (dolist (do-kw-pairs (list t nil))
         (goto-char (point-min))
         (while (elisp-autofmt--next-long-line fill-column)
           (when (save-excursion
-                  (elisp-autofmt--wrap-long-line-at-point-by-splitting do-kw-pairs))
-            ;; Re-scan the lines in-case multiple wrapping is needed.
-
+                  (elisp-autofmt--wrap-long-line-at-point-by-parent))
             ;; TODO: forward-line may fail in rare cases.
-            (forward-line -1))))))
+            (forward-line -1)))
+
+        (dolist (do-kw-pairs (list t nil))
+          (goto-char (point-min))
+          (while (elisp-autofmt--next-long-line fill-column)
+            (when (save-excursion
+                    (elisp-autofmt--wrap-long-line-at-point-by-splitting do-kw-pairs))
+              ;; Re-scan the lines in-case multiple wrapping is needed.
+
+              ;; TODO: forward-line may fail in rare cases.
+              (forward-line -1)))))))
   (elisp-autofmt--replace-buffer-contents-with-fastpath buf))
 
 (defun elisp-autofmt--region-impl (stdout-buffer stderr-buffer &optional assume-file-name)
