@@ -129,9 +129,7 @@ WHERE using FN-ADVICE temporarily added to FN-ORIG."
   `
   (let ((fn-advice-var ,fn-advice))
     (unwind-protect
-      (progn
-        (advice-add ,fn-orig ,where fn-advice-var)
-        ,@body)
+      (progn (advice-add ,fn-orig ,where fn-advice-var) ,@body)
       (advice-remove ,fn-orig fn-advice-var))))
 
 (defmacro undo-fu--with-message-suffix (suffix &rest body)
@@ -158,9 +156,7 @@ Optional argument BODY runs with the message suffix."
           (let ((message-text (apply 'format-message args)))
             (unless (equal message-text (car temp-message-list))
               (push message-text temp-message-list)))))
-      (unwind-protect
-        (progn
-          ,@body)
+      (unwind-protect (progn ,@body)
         ;; Protected.
         (setq ,message-list
           (append ,message-list (reverse temp-message-list)))))))

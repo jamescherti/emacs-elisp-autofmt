@@ -280,9 +280,7 @@ PROMPT is shown to the users completing read."
   `
   (let ((fn-advice-var ,fn-advice))
     (unwind-protect
-      (progn
-        (advice-add ,fn-orig ,where fn-advice-var)
-        ,@body)
+      (progn (advice-add ,fn-orig ,where fn-advice-var) ,@body)
       (advice-remove ,fn-orig fn-advice-var))))
 
 (defmacro spell-fu--with-message-prefix (prefix &rest body)
@@ -1527,9 +1525,7 @@ Argument DICT-FILE is the absolute path to the dictionary."
                 (line-end-position))))
           (delete-region
             (line-beginning-position)
-            (progn
-              (forward-line -1)
-              (point))))
+            (progn (forward-line -1) (point))))
 
         (goto-char (point-min))
 

@@ -635,10 +635,7 @@ Other major modes are defined by comparison with this one."
   (kill-all-local-variables)
   (run-mode-hooks))
 
-(define-derived-mode
-  clean-mode
-  fundamental-mode
-  "Clean"
+(define-derived-mode clean-mode fundamental-mode "Clean"
   "A mode that removes all overlays and text properties."
   (kill-all-local-variables t)
   (let ((inhibit-read-only t))
@@ -672,8 +669,7 @@ Other major modes are defined by comparison with this one."
   #'revert-buffer)
 
 (put 'special-mode 'mode-class 'special)
-(define-derived-mode
-  special-mode nil "Special"
+(define-derived-mode special-mode nil "Special"
   "Parent major mode from which special major modes should inherit.
 
 A special major mode is intended to view specially formatted data
@@ -945,9 +941,7 @@ On nonblank line, delete any immediately following blank lines."
           (not (looking-at "[ \t]*\n[ \t]*$"))
           (or
             (bobp)
-            (progn
-              (forward-line -1)
-              (not (looking-at "[ \t]*$")))))))
+            (progn (forward-line -1) (not (looking-at "[ \t]*$")))))))
     ;; Delete preceding blank lines, and this one too if it's the only one.
     (if thisblank
       (progn
@@ -957,9 +951,7 @@ On nonblank line, delete any immediately following blank lines."
         (delete-region
           (point)
           (if (re-search-backward "[^ \t\n]" nil t)
-            (progn
-              (forward-line 1)
-              (point))
+            (progn (forward-line 1) (point))
             (point-min)))))
     ;; Delete following blank lines, unless the current line is blank
     ;; and there are no following blank lines.
@@ -970,9 +962,7 @@ On nonblank line, delete any immediately following blank lines."
         (delete-region
           (point)
           (if (re-search-forward "[^ \t\n]" nil t)
-            (progn
-              (beginning-of-line)
-              (point))
+            (progn (beginning-of-line) (point))
             (point-max)))))
     ;; Handle the special case where point is followed by newline and eob.
     ;; Delete the line, leaving point at eob.
@@ -1524,9 +1514,7 @@ doing any other command before the next \\[cycle-spacing]."
                 (
                   (start (point))
                   (end
-                    (progn
-                      (skip-chars chars nil direction)
-                      (point))))
+                    (progn (skip-chars chars nil direction) (point))))
                 (unless (= start end)
                   (delete-region start end))
                 (goto-char
@@ -2561,7 +2549,8 @@ this command arranges for all errors to enter the debugger."
             (if insert-value
               (current-buffer)
               t)))
-        (prog1 (prin1 result out)
+        (prog1
+          (prin1 result out)
           (let
             (
               (str
@@ -3155,7 +3144,8 @@ don't clear it."
         (unless special
           ;; FIXME: This should probably be done around
           ;; pre-command-hook rather than here!
-          (prog1 prefix-arg
+          (prog1
+            prefix-arg
             (setq current-prefix-arg prefix-arg)
             (setq prefix-arg nil)
             (when current-prefix-arg
@@ -3195,7 +3185,8 @@ don't clear it."
             (execute-kbd-macro final prefixarg))
           (t
             ;; Pass `cmd' rather than `final', for the backtrace's sake.
-            (prog1 (call-interactively cmd record-flag keys)
+            (prog1
+              (call-interactively cmd record-flag keys)
               (when
                 (and
                   (symbolp cmd)
@@ -4280,9 +4271,7 @@ Return what remains of the list."
                     (push marker-adj valid-marker-adjustments))))
               ;; Insert string and adjust point
               (if (< pos 0)
-                (progn
-                  (goto-char (- pos))
-                  (insert string))
+                (progn (goto-char (- pos)) (insert string))
                 (goto-char pos)
                 (insert string)
                 (goto-char pos))
@@ -5328,7 +5317,8 @@ impose the use of a shell (with its need to quote arguments)."
           ;; even though the command loop would deactivate the mark
           ;; because we inserted text.
           (goto-char
-            (prog1 (mark t)
+            (prog1
+              (mark t)
               (set-marker (mark-marker) (point) (current-buffer)))))
         ;; Output goes in a separate buffer.
         ;; Preserve the match data in case called from a program.
@@ -5342,8 +5332,7 @@ impose the use of a shell (with its need to quote arguments)."
                 (buffer
                   (get-buffer-create
                     (or
-                      output-buffer
-                      shell-command-buffer-name-async)))
+                      output-buffer shell-command-buffer-name-async)))
                 (bname (buffer-name buffer))
                 (proc (get-buffer-process buffer))
                 (directory default-directory))
@@ -6713,9 +6702,7 @@ Supply two arguments, character positions BEG and END indicating the
       (setq this-command 'kill-region)
       ;; This should barf, if appropriate, and give us the correct error.
       (if kill-read-only-ok
-        (progn
-          (message "Read only text copied to kill ring")
-          nil)
+        (progn (message "Read only text copied to kill ring") nil)
         ;; Signal an error if the buffer is read-only.
         (barf-if-buffer-read-only)
         ;; If the buffer isn't read-only, the text is.
@@ -7152,7 +7139,8 @@ property, in the way that `yank' does."
         ;; It is cleaner to avoid activation, even though the command
         ;; loop would deactivate the mark because we inserted text.
         (goto-char
-          (prog1 (mark t)
+          (prog1
+            (mark t)
             (set-marker (mark-marker) (point) (current-buffer))))))
     nil))
 
@@ -7221,7 +7209,8 @@ See also the command `yank-pop' (\\[yank-pop])."
     ;; It is cleaner to avoid activation, even though the command
     ;; loop would deactivate the mark because we inserted text.
     (goto-char
-      (prog1 (mark t)
+      (prog1
+        (mark t)
         (set-marker (mark-marker) (point) (current-buffer)))))
   ;; If we do get all the way thru, make this-command indicate that.
   (if (eq this-command t)
@@ -7456,7 +7445,8 @@ When called from Lisp, insert STRING like `insert-for-yank' does."
   (if (consp arg)
     ;; Swap point and mark like in `yank' and `yank-pop'.
     (goto-char
-      (prog1 (mark t)
+      (prog1
+        (mark t)
         (set-marker (mark-marker) (point) (current-buffer))))))
 
 
@@ -7679,22 +7669,11 @@ If ARG is zero, kill current line but exclude the trailing newline."
       ;; twice to the kill ring in read-only buffers.
       (save-excursion
         (kill-region
-          (point)
-          (progn
-            (forward-visible-line 0)
-            (point))))
-      (kill-region
-        (point)
-        (progn
-          (end-of-visible-line)
-          (point))))
+          (point) (progn (forward-visible-line 0) (point))))
+      (kill-region (point) (progn (end-of-visible-line) (point))))
     ((< arg 0)
       (save-excursion
-        (kill-region
-          (point)
-          (progn
-            (end-of-visible-line)
-            (point))))
+        (kill-region (point) (progn (end-of-visible-line) (point))))
       (kill-region
         (point)
         (progn
@@ -7705,15 +7684,9 @@ If ARG is zero, kill current line but exclude the trailing newline."
     (t
       (save-excursion
         (kill-region
-          (point)
-          (progn
-            (forward-visible-line 0)
-            (point))))
+          (point) (progn (forward-visible-line 0) (point))))
       (kill-region
-        (point)
-        (progn
-          (forward-visible-line arg)
-          (point))))))
+        (point) (progn (forward-visible-line arg) (point))))))
 
 (defun forward-visible-line (arg)
   "Move forward by ARG lines, ignoring currently invisible newlines only.
@@ -8098,9 +8071,7 @@ also checks the value of `use-empty-active-region'."
     ;; without the mark being set (e.g. bug#17324).  We really should fix
     ;; that problem, but in the mean time, let's make sure we don't say the
     ;; region is active when there's no mark.
-    (progn
-      (cl-assert (mark))
-      t)))
+    (progn (cl-assert (mark)) t)))
 
 (defun region-bounds ()
   "Return the boundaries of the region.
@@ -8389,9 +8360,7 @@ purposes.  See the documentation of `set-mark' for more information."
       (pop-to-mark-command))
     ((eq last-command 'set-mark-command)
       (if (region-active-p)
-        (progn
-          (deactivate-mark)
-          (message "Mark deactivated"))
+        (progn (deactivate-mark) (message "Mark deactivated"))
         (activate-mark)
         (message "Mark activated")))
     (t
@@ -9040,7 +9009,8 @@ not vscroll."
               (numberp temporary-goal-column)
               (>= temporary-goal-column
                 (- (window-width) hscroll-margin)))))
-        (prog1 (line-move-visual arg noerror)
+        (prog1
+          (line-move-visual arg noerror)
           ;; If we moved into a tall line, set vscroll to make
           ;; scrolling through tall images more smooth.
           (let
@@ -9139,8 +9109,7 @@ If NOERROR, don't signal an error if we can't move that many lines."
                   arg))
               arg)))
         (or
-          (>= arg 0)
-          (/= (point) opoint)
+          (>= arg 0) (/= (point) opoint)
           ;; If the goal column lies on a display string,
           ;; `vertical-motion' advances the cursor to the end
           ;; of the string.  For arg < 0, this can cause the
@@ -9292,9 +9261,7 @@ If NOERROR, don't signal an error if we can't move that many lines."
           ;; point-left-hooks.
           (let*
             (
-              (npoint
-                (prog1 (line-end-position)
-                  (goto-char opoint)))
+              (npoint (prog1 (line-end-position) (goto-char opoint)))
               (inhibit-point-motion-hooks nil))
             (goto-char npoint)))
         ((< arg 0)
@@ -9303,8 +9270,7 @@ If NOERROR, don't signal an error if we can't move that many lines."
           (let*
             (
               (npoint
-                (prog1 (line-beginning-position)
-                  (goto-char opoint)))
+                (prog1 (line-beginning-position) (goto-char opoint)))
               (inhibit-point-motion-hooks nil))
             (goto-char npoint)))
         (t
@@ -9577,9 +9543,7 @@ The goal column is stored in the variable `goal-column'.
 This is a buffer-local setting."
   (interactive "P")
   (if arg
-    (progn
-      (setq goal-column nil)
-      (message "No goal column"))
+    (progn (setq goal-column nil) (message "No goal column"))
     (setq goal-column (current-column))
     ;; The older method below can be erroneous if `set-goal-column' is bound
     ;; to a sequence containing %
@@ -9950,12 +9914,8 @@ current object."
           mover
           (lambda (x)
             (cons
-              (progn
-                (funcall mover x)
-                (point))
-              (progn
-                (funcall mover (- x))
-                (point))))))
+              (progn (funcall mover x) (point))
+              (progn (funcall mover (- x)) (point))))))
       pos1
       pos2)
     (cond
@@ -10063,11 +10023,7 @@ it marks the next ARG words after the ones already marked."
   "Kill characters forward until encountering the end of a word.
 With argument ARG, do this that many times."
   (interactive "p")
-  (kill-region
-    (point)
-    (progn
-      (forward-word arg)
-      (point))))
+  (kill-region (point) (progn (forward-word arg) (point))))
 
 (defun backward-kill-word (arg)
   "Kill characters backward until encountering the beginning of a word.
@@ -10761,10 +10717,7 @@ The function should return non-nil if the two tokens do not match.")
             (progn
               (skip-chars-backward "\n \t")
               (line-beginning-position))
-            (progn
-              (end-of-line)
-              (skip-chars-backward " \t")
-              (point)))
+            (progn (end-of-line) (skip-chars-backward " \t") (point)))
           ;; Replace the newline and other whitespace with `...'.
           "..." (buffer-substring pos (1+ pos))))
       ;; There is nothing to show except the char itself.
@@ -11581,10 +11534,7 @@ back on `completion-list-insert-choice-function' when nil."
                   (raise-frame (window-frame mini))))
               (exit-minibuffer))))))))
 
-(define-derived-mode
-  completion-list-mode
-  nil
-  "Completion List"
+(define-derived-mode completion-list-mode nil "Completion List"
   "Major mode for buffers showing lists of possible completions.
 Type \\<completion-list-mode-map>\\[choose-completion] in the completion list\
  to select the completion near point.
@@ -12243,10 +12193,7 @@ and setting it to nil."
     (define-key map "g" nil) ; nothing to revert
     map))
 
-(define-derived-mode
-  messages-buffer-mode
-  special-mode
-  "Messages"
+(define-derived-mode messages-buffer-mode special-mode "Messages"
   "Major mode used in the \"*Messages*\" buffer.")
 
 (defun messages-buffer ()
