@@ -139,11 +139,26 @@ This has the same behavior as `search-forward'."
   "Run `indent-region' from BEG, END and COLUMN.
 This runs without a progress reporter."
   ;; Fake the mini-buffer being enabled, so as not to run the progress reporter.
-  (elisp-autofmt-with-emacs--with-advice 'minibufferp
+  (elisp-autofmt-with-emacs--with-advice 'minibufferp :override (lambda (&rest args) t)
+                                         (indent-region beg end column)))
 
-    :override (lambda (&rest args) t)
-    (indent-region beg end column)))
+(defun elisp-autofmt-with-emacs--indent-region-expanded (beg end &optional column)
+  "Run `indent-region' from BEG, END and COLUMN.
+This runs without a progress reporter."
+  ;; WARNING: for some reason expanding the end is needed for correct results.
+  (save-excursion
+    (goto-char beg)
+    (beginning-of-line)
+    (let ((sexpr-beg (elisp-autofmt-with-emacs--syntax-prev-bracket (point))))
+      (when sexpr-beg
+        (let ((sexpr-end (elisp-autofmt-with-emacs--syntax-find-end-from-beg sexpr-beg)))
+          (when sexpr-end
+            (when (< end sexpr-end)
+              (setq end sexpr-end)))))))
 
+  ;; Fake the mini-buffer being enabled, so as not to run the progress reporter.
+  (elisp-autofmt-with-emacs--with-advice 'minibufferp :override (lambda (&rest args) t)
+                                         (indent-region beg end column)))
 
 (defun elisp-autofmt-with-emacs--next-long-line ()
   "Moves the point to the beginning of the next line exceeding `fill-column'."
@@ -338,7 +353,7 @@ EOL use the (line-end-position) which is maintained even when lines are split."
                   (setq end (+ ofs end))))
 
               (when changed
-                (elisp-autofmt-with-emacs--indent-region bol end)
+                (elisp-autofmt-with-emacs--indent-region-expanded bol end)
 
                 (when nil
                   (condition-case-unless-debug err
@@ -431,7 +446,7 @@ EOL represents the line-ending for BEG."
 
       (elisp-autofmt-with-emacs--indent-region (point-min) (point-max) nil)
 
-      (dolist (do-kw-pairs (list t nil))
+      (dolist (do-kw-pairs (list nil))
         (let ((last-state (cons 0 0)))
           (goto-char (point-min))
           (while (setq this-line-length (elisp-autofmt-with-emacs--next-long-line))
@@ -475,13 +490,10 @@ EOL represents the line-ending for BEG."
                   (goto-char beg)
                   (let ((is-multi-line nil))
                     ;; Needed for the search to work.
-                    (parse-partial-sexp beg eol)
                     (when (elisp-autofmt-with-emacs--search-forward-open-sexp-only-code eol)
                       (let
                           ((sexpr-end
                             (elisp-autofmt-with-emacs--syntax-find-end-from-beg (point))))
-                        (unless sexpr-end
-                          (error "MISSED!"))
                         (when sexpr-end
                           (when (<= eol sexpr-end)
                             (setq is-multi-line t)))))
