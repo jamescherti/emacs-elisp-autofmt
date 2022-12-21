@@ -788,9 +788,8 @@ class NdSexp(Node):
                         if node_prev.data == '\\' and (node_prev.original_line != node.original_line):
                             node.force_newline = True
                     elif isinstance(node_prev, NdSexp):
-                        if not do_custom_wrap:
-                            if node_prev.is_multiline():
-                                node.force_newline = True
+                        if node_prev.is_multiline():
+                            node.force_newline = True
 
             force_newline |= node.force_newline
             node_prev = node

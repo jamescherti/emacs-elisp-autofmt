@@ -19,7 +19,9 @@
   "Move forward one sibling S-expression, within limit."
   (let ((pos-init (point)))
     (condition-case err
-        (progn (forward-sexp) t)
+        (progn
+          (forward-sexp)
+          t)
       (error nil))
 
     (cond
@@ -35,7 +37,9 @@
   "Move backward one sibling S-expression, within limit."
   (let ((pos-init (point)))
     (condition-case err
-        (progn (backward-sexp) t)
+        (progn
+          (backward-sexp)
+          t)
       (error nil))
 
     (cond
@@ -50,9 +54,7 @@
 (defun elisp-autofmt-with-emacs--is-comment-or-string (pt)
   "Is string or comment."
   (let ((state (syntax-ppss pt)))
-    (or
-     (nth 3 state)
-     (nth 4 state))))
+    (or (nth 3 state) (nth 4 state))))
 
 (defun elisp-autofmt-with-emacs--syntax-prev-bracket (pt)
   "A version of `syntax-ppss' to match curly braces.
@@ -95,8 +97,9 @@ This has the same behavior as `search-forward'."
     (or
      (null (elisp-autofmt-with-emacs--is-comment-or-string (point)))
      ;; Search again.
-     (elisp-autofmt-with-emacs--search-forward-open-sexp-only-code end))
-    (t nil))))
+     (elisp-autofmt-with-emacs--search-forward-open-sexp-only-code end)))
+   (t
+    nil)))
 
 ;; ---------------------------------------------------------------------------
 ;; Internal Functions
@@ -104,8 +107,10 @@ This has the same behavior as `search-forward'."
 (defmacro elisp-autofmt-with-emacs--with-advice (fn-orig where fn-advice &rest body)
   "Execute BODY with advice added WHERE using FN-ADVICE temporarily added to FN-ORIG."
   `(let ((fn-advice-var ,fn-advice))
-     (unwind-protect (progn (advice-add ,fn-orig ,where fn-advice-var)
-                       ,@body) (advice-remove ,fn-orig fn-advice-var))))
+     (unwind-protect (progn
+                       (advice-add ,fn-orig ,where fn-advice-var)
+                       ,@body)
+       (advice-remove ,fn-orig fn-advice-var))))
 
 (defmacro elisp-autofmt-with-emacs--with-suppressed-message (&rest body)
   "[internal] Run BODY with the message function disabled entirely."
@@ -146,7 +151,8 @@ This runs without a progress reporter."
     (forward-line 1)
     (while (and
             (null result)
-            (not (eobp))) (let ((eol (line-end-position)))
+            (not (eobp)))
+      (let ((eol (line-end-position)))
         (let ((len (- eol (point))))
           (cond
            ((< len fill-column)
@@ -248,10 +254,7 @@ PT is typically the `(point)'."
         (let ((end (elisp-autofmt-with-emacs--syntax-find-end-from-beg beg)))
           (when end
             ;; Clamp the limit.
-            (setq limit
-                  (min
-                   end
-                   limit))
+            (setq limit (min end limit))
             (goto-char limit)
             (when (elisp-autofmt-with-emacs--backward-sexp-with-limit beg-limit)
               (let ((pt-prev (point))
@@ -308,10 +311,7 @@ EOL use the (line-end-position) which is maintained even when lines are split."
     ;; FIXME: this line may be a comment or a string.
     (let ((changed nil)
           (s-expr-is-on-line nil))
-      (goto-char
-       (or
-        bol-override
-        bol))
+      (goto-char (or bol-override bol))
       (when (elisp-autofmt-with-emacs--search-forward-open-sexp-only-code eol)
         (unless (elisp-autofmt-with-emacs--is-comment-or-string (point))
           (let ((beg (point))
@@ -322,10 +322,7 @@ EOL use the (line-end-position) which is maintained even when lines are split."
 
               ;; Trim the EOL by the end.
               ;; FIXME: there may be a comment at the end of the line.
-              (setq eol
-                    (min
-                     eol
-                     (1- end)))
+              (setq eol (min eol (1- end)))
 
               (let
                   ((ofs
@@ -396,12 +393,14 @@ EOL use the (line-end-position) which is maintained even when lines are split."
   (goto-char (point-max))
   (let ((result (list)))
     (let ((positions (list)))
-      (while (search-backward "\t" nil t) (let ((pt (match-beginning 0)))
+      (while (search-backward "\t" nil t)
+        (let ((pt (match-beginning 0)))
           (unless (elisp-autofmt-with-emacs--is-comment-or-string pt)
             (push pt positions))))
       (when positions
         (let ((ofs 0))
-          (while positions (let ((pt (pop positions)))
+          (while positions
+            (let ((pt (pop positions)))
               (let ((pt-x (- pt ofs)))
                 (push (set-marker (make-marker) pt-x) result)
                 (delete-region pt-x (1+ pt-x))
@@ -427,14 +426,7 @@ EOL represents the line-ending for BEG."
       (elisp-autofmt-with-emacs--indent-region (point-min) (point-max) nil)
 
       (goto-char (point-min))
-      (while (setq this-line-length (elisp-autofmt-with-emacs--next-long-line)) (unless (and
-                 (eq (car last-state) (point))
-                 (eq (cdr last-state) this-line-length))
-          (setcar last-state (point))
-          (setcdr last-state this-line-length)
-          (when (save-excursion
-                  (elisp-autofmt-with-emacs--wrap-long-line-at-point-by-parent))
-            (forward-line -1))))
+
 
       (dolist (do-kw-pairs (list t nil))
         (goto-char (point-min))
@@ -447,37 +439,65 @@ EOL represents the line-ending for BEG."
             (when (save-excursion
                     (elisp-autofmt-with-emacs--wrap-long-line-at-point-by-splitting do-kw-pairs))
               ;; Re-scan the lines in-case multiple wrapping is needed.
-              (forward-line -1))))))
+              (forward-line -1)))))
+
+      (while (setq this-line-length (elisp-autofmt-with-emacs--next-long-line))
+        (unless (and
+                 (eq (car last-state) (point))
+                 (eq (cdr last-state) this-line-length))
+          (setcar last-state (point))
+          (setcdr last-state this-line-length)
+          (when (save-excursion
+                  (elisp-autofmt-with-emacs--wrap-long-line-at-point-by-parent))
+            (forward-line -1)))))
 
     (while line-join-candidate-markers
       ;; This will always be at the line beginning.
       ;; Note that these markers are "NEVER" added after comments,
       ;; so there is no risk of joining back into a comment.
       (let* ((beg
-              (progn (goto-char (marker-position (pop line-join-candidate-markers)))
+              (progn
+                (goto-char (marker-position (pop line-join-candidate-markers)))
                 (line-beginning-position)))
              (eol (line-end-position))
 
              (end
-              (progn (skip-chars-forward "[:blank:]" eol) (point))))
+              (progn
+                (skip-chars-forward "[:blank:]" eol)
+                (point))))
 
         ;; Check the line wrapped does NOT contain an S-expression that is it's self multi-line.
-        (when ((save-excursion
-                 (let ((is-multi-line nil))
-                   (when (elisp-autofmt-with-emacs--search-forward-open-sexp-only-code eol)
-                     (let
-                         ((sexpr-end
-                           (elisp-autofmt-with-emacs--syntax-find-end-from-beg (point))))
-                       (when sexpr-end
-                         (unless (<= sexpr-end eol)
-                           (setq is-multi-line t)))))
-                   is-multi-line))))
+        (unless (save-excursion
+                  (let ((is-multi-line nil))
+                    (when (elisp-autofmt-with-emacs--search-forward-open-sexp-only-code eol)
+                      (let
+                          ((sexpr-end
+                            (elisp-autofmt-with-emacs--syntax-find-end-from-beg (point))))
+                        (when sexpr-end
+                          (unless (<= sexpr-end eol)
+                            (setq is-multi-line t)))))
 
-        (when (elisp-autofmt-with-emacs--would-wrapping-fit beg end eol)
-          (let ((prev-eol (1- beg)))
-            (delete-region prev-eol end)
-            (goto-char prev-eol)
-            (insert " ")))))))
+                    ;; Check the previous line id  not the tail of a multi-line block.
+                    (unless is-multi-line
+                      (goto-char (line-beginning-position))
+                      (forward-line -1)
+                      (let ((sexpr-beg (elisp-autofmt-with-emacs--syntax-prev-bracket (point))))
+                        (when sexpr-beg
+                          ;; The beginning starts before the line beginning.
+                          (when (< sexpr-beg (point))
+                            (let
+                                ((sexpr-end
+                                  (elisp-autofmt-with-emacs--syntax-find-end-from-beg sexpr-beg)))
+                              (when sexpr-end
+                                (when (<= sexpr-end (line-end-position))
+                                  (setq is-multi-line t))))))))
+                    is-multi-line))
+
+          (when (elisp-autofmt-with-emacs--would-wrapping-fit beg end eol)
+            (let ((prev-eol (1- beg)))
+              (delete-region prev-eol end)
+              (goto-char prev-eol)
+              (insert " "))))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Main Function
