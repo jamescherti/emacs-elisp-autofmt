@@ -283,20 +283,17 @@ When INCLUDE-PRIVATE is nil, exclude functions with \"--\" in their names."
          (let ((sym-fn (symbol-function sym-id)))
            (when sym-fn
              (let ((auto-load-pkg
-                    (and
-                     (autoloadp sym-fn)
-                     (cadr sym-fn)))
+                    (and (autoloadp sym-fn)
+                         (cadr sym-fn)))
                    (sym-ty (elisp-autofmt--fn-type sym-id)))
 
-               (when (and
-                      sym-ty
-                      ;; Is it non-interactive?
-                      ;; (not (commandp (symbol-function sym-id)))
-                      ;; Is it built-in? (speeds up accessing the file-path which is slow).
-                      (subrp sym-fn)
-                      (or
-                       (null auto-load-pkg)
-                       (not (member auto-load-pkg elisp-autofmt-ignore-autoload-packages))))
+               (when (and sym-ty
+                          ;; Is it non-interactive?
+                          ;; (not (commandp (symbol-function sym-id)))
+                          ;; Is it built-in? (speeds up accessing the file-path which is slow).
+                          (subrp sym-fn)
+                          (or (null auto-load-pkg) (not
+                               (member auto-load-pkg elisp-autofmt-ignore-autoload-packages))))
                  ;; (autoload sym-id)
 
                  ;; Note that we could check for C-source only using.
@@ -329,7 +326,9 @@ When INCLUDE-PRIVATE is nil, exclude functions with \"--\" in their names."
               (elisp-autofmt--fn-defs-insert defs nil)))))
 
       ;; Remove trailing comma (tsk).
-      (delete-region (max block-beg (- (point) 2)) (max block-beg (- (point) 1))))
+      (delete-region
+       (max block-beg (- (point) 2))
+       (max block-beg (- (point) 1))))
 
     (insert "}\n") ;; "functions".
     (insert "}\n")
@@ -362,7 +361,9 @@ When SKIP-REQUIRE is non-nil, the package is not required."
           (let ((defs (file-loadhist-lookup package-id)))
             (elisp-autofmt--fn-defs-insert defs t)
             ;; Remove trailing comma (tsk).
-            (delete-region (max block-beg (- (point) 2)) (max block-beg (- (point) 1))))
+            (delete-region
+             (max block-beg (- (point) 2))
+             (max block-beg (- (point) 1))))
           (insert "}\n") ;; "functions".
           (insert "}\n")
           (write-region nil nil filepath nil 0))))))
@@ -398,9 +399,8 @@ Call an external Emacs when USE-EXTERNAL-EMACS is non-nil."
          (filename-cache-name-only (elisp-autofmt--cache-api-encode-name filename))
          (filename-cache-name-full
           (file-name-concat elisp-autofmt-cache-directory filename-cache-name-only)))
-    (when (or
-           (not (file-exists-p filename-cache-name-full))
-           (elisp-autofmt--cache-api-file-is-older filename-cache-name-full filename))
+    (when (or (not (file-exists-p filename-cache-name-full))
+              (elisp-autofmt--cache-api-file-is-older filename-cache-name-full filename))
 
       (cond
        (use-external-emacs
@@ -443,9 +443,8 @@ When SKIP-REQUIRE is set, don't require the package."
               (file-name-concat elisp-autofmt-cache-directory filename-cache-name-only)))
 
         ;; Ensure the cache is newer than it's source.
-        (when (or
-               (not (file-exists-p filename-cache-name-full))
-               (elisp-autofmt--cache-api-file-is-older filename-cache-name-full filename))
+        (when (or (not (file-exists-p filename-cache-name-full))
+                  (elisp-autofmt--cache-api-file-is-older filename-cache-name-full filename))
           (elisp-autofmt--cache-api-generate-for-package
            filename-cache-name-full
            package-id
@@ -458,17 +457,13 @@ When SKIP-REQUIRE is set, don't require the package."
          (filename-cache-name-full
           (file-name-concat elisp-autofmt-cache-directory filename-cache-name-only)))
 
-    (when (or
-           (not (file-exists-p filename-cache-name-full))
-           (elisp-autofmt--cache-api-file-is-older filename-cache-name-full filepath))
+    (when (or (not (file-exists-p filename-cache-name-full))
+              (elisp-autofmt--cache-api-file-is-older filename-cache-name-full filepath))
 
       (elisp-autofmt--call-checked
        (list
         (or elisp-autofmt-python-bin "python3")
-        elisp-autofmt--bin
-        "--gen-defs"
-        filepath
-        (expand-file-name filename-cache-name-full))))))
+        elisp-autofmt--bin "--gen-defs" filepath (expand-file-name filename-cache-name-full))))))
 
 (defun elisp-autofmt--cache-api-cache-update (buffer-directory)
   "Ensure packages are up to date for `current-buffer' in BUFFER-DIRECTORY."
@@ -520,9 +515,8 @@ Useful for fast operation, especially for automated conversion or tests."
   (let ((is-beg (eq (point) (point-min)))
         (is-end (eq (point) (point-max))))
     (cond
-     ((and
-       (eq t buffer-undo-list)
-       (or is-beg is-end))
+     ((and (eq t buffer-undo-list)
+           (or is-beg is-end))
       ;; No undo, use a simple method instead of `replace-buffer-contents',
       ;; which has no benefit unless undo is in use.
       (erase-buffer)
@@ -573,7 +567,8 @@ Optional argument ASSUME-FILE-NAME overrides the file name used for this buffer.
          (command-with-args
           (append
            (list
-            (or elisp-autofmt-python-bin "python3") elisp-autofmt--bin
+            (or elisp-autofmt-python-bin "python3")
+            elisp-autofmt--bin
             ;; No messages.
             "--quiet"
             ;; Don't use the file, use the stdin instead.
@@ -725,9 +720,8 @@ Optional argument ASSUME-FILE-NAME overrides the file name used for this buffer.
 ;;;###autoload
 (defun elisp-autofmt-list-of-strings-p (obj)
   "Return t when OBJ is a list of strings."
-  (and
-   (listp obj)
-   (not (memq nil (mapcar #'stringp obj)))))
+  (and (listp obj)
+       (not (memq nil (mapcar #'stringp obj)))))
 
 ;;;###autoload
 (define-minor-mode elisp-autofmt-mode
