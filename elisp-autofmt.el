@@ -20,6 +20,8 @@
 
 ;;; Code:
 
+(eval-when-compile
+  (require 'elisp-autofmt-with-emacs))
 
 ;; ---------------------------------------------------------------------------
 ;; Public Custom Variables
@@ -28,7 +30,7 @@
   "Configure emacs-lisp auto-formatting behavior."
   :group 'tools)
 
-(defcustom elisp-autofmt-use-emacs-code-style nil
+(defcustom elisp-autofmt-use-emacs-code-style t
   "When non nil, generate function definitions for the auto-formatter to use."
   :type 'boolean)
 
@@ -123,41 +125,6 @@ This is intended to be set from file or directory locals and is marked safe.")
 ;; ---------------------------------------------------------------------------
 ;; Internal Utilities
 
-(defmacro elisp-autofmt--with-advice (fn-orig where fn-advice &rest body)
-  "Execute BODY with advice added WHERE using FN-ADVICE temporarily added to FN-ORIG."
-  `(let ((fn-advice-var ,fn-advice))
-     (unwind-protect (progn
-                       (advice-add ,fn-orig ,where fn-advice-var)
-                       ,@body) (advice-remove ,fn-orig fn-advice-var))))
-
-(defmacro elisp-autofmt--with-suppressed-message (&rest body)
-  "[internal] Run BODY with the message function disabled entirely."
-  `(elisp-autofmt--with-advice 'message :override '(lambda (&rest args) nil)
-                               ,@body))
-
-
-(defmacro elisp-autofmt--with-suppressed-message-advice (function-sym &rest body)
-  "[internal] Advise FUNCTION-SYM to run BODY with `message' disabled."
-  `(elisp-autofmt--with-advice ,function-sym :around
-                               '(lambda (fn-orig &rest args)
-                                  (elisp-autofmt--with-suppressed-message
-                                   (apply fn-orig args)))
-                               ,@body))
-
-
-(defmacro elisp-autofmt--without-progress-reporter (&rest body)
-  "[internal] Run BODY with the progress reporter with `message' disabled."
-  `(elisp-autofmt--with-suppressed-message-advice
-    'make-progress-reporter
-    (elisp-autofmt--with-suppressed-message-advice
-     'progress-reporter-update
-     (elisp-autofmt--with-suppressed-message-advice 'progress-reporter-done
-                                                    ,@body))))
-
-(defun elisp-autofmt-indent-region (beg end &optional column)
-  (elisp-autofmt--without-progress-reporter
-   (indent-region beg end column)))
-
 (defun elisp-autofmt--call-checked (command-with-args)
   "Run COMMAND-WITH-ARGS, returning t on success.
 
@@ -187,8 +154,7 @@ Any `stderr' is output a message and is interpreted as failure."
                         (setq stderr-as-string (buffer-string))
                         (erase-buffer)))))))
 
-            (while (not sentinel-called)
-              (accept-process-output))
+            (while (not sentinel-called) (accept-process-output))
             (set-process-sentinel proc #'ignore)
 
             ;; May be an actual error, may be some warning about newer byte-code,
@@ -296,7 +262,9 @@ When INCLUDE-PRIVATE is nil, exclude functions with \"--\" in their names."
             (when sym-ty
               (let ((sym-name (symbol-name sym-id)))
                 ;; Ignore "--" separators as this is a convention for private names.
-                (when (or include-private (null (string-match-p "--" sym-name)))
+                (when (or
+                       include-private
+                       (null (string-match-p "--" sym-name)))
                   (elisp-autofmt--cache-api-insert-function-to-file
                    sym-name
                    sym-ty
@@ -353,13 +321,18 @@ When INCLUDE-PRIVATE is nil, exclude functions with \"--\" in their names."
         (require package-id))
 
       (let ((item-list load-history))
-        (while item-list
-          (let ((item (pop item-list)))
+        (while item-list (let ((item (pop item-list)))
             (let ((defs (cdr item)))
               (elisp-autofmt--fn-defs-insert defs nil)))))
 
       ;; Remove trailing comma (tsk).
-      (delete-region (max block-beg (- (point) 2)) (max block-beg (- (point) 1))))
+      (delete-region
+       (max
+        block-beg
+        (- (point) 2))
+       (max
+        block-beg
+        (- (point) 1))))
 
     (insert "}\n") ;; "functions".
     (insert "}\n")
@@ -392,7 +365,13 @@ When SKIP-REQUIRE is non-nil, the package is not required."
           (let ((defs (file-loadhist-lookup package-id)))
             (elisp-autofmt--fn-defs-insert defs t)
             ;; Remove trailing comma (tsk).
-            (delete-region (max block-beg (- (point) 2)) (max block-beg (- (point) 1))))
+            (delete-region
+             (max
+              block-beg
+              (- (point) 2))
+             (max
+              block-beg
+              (- (point) 1))))
           (insert "}\n") ;; "functions".
           (insert "}\n")
           (write-region nil nil filepath nil 0))))))
@@ -494,11 +473,10 @@ When SKIP-REQUIRE is set, don't require the package."
 
       (elisp-autofmt--call-checked
        (list
-        (or elisp-autofmt-python-bin "python3")
-        elisp-autofmt--bin
-        "--gen-defs"
-        filepath
-        (expand-file-name filename-cache-name-full))))))
+        (or
+         elisp-autofmt-python-bin
+         "python3")
+        elisp-autofmt--bin "--gen-defs" filepath (expand-file-name filename-cache-name-full))))))
 
 (defun elisp-autofmt--cache-api-cache-update (buffer-directory)
   "Ensure packages are up to date for `current-buffer' in BUFFER-DIRECTORY."
@@ -509,8 +487,7 @@ When SKIP-REQUIRE is set, don't require the package."
           (package-list (list)))
 
       (let ((packages elisp-autofmt-load-packages-local))
-        (while packages
-          (let ((var (pop packages)))
+        (while packages (let ((var (pop packages)))
             (cond
              ((string-prefix-p "." var)
               (push var package-list-paths))
@@ -528,8 +505,7 @@ When SKIP-REQUIRE is set, don't require the package."
 
       ;; Ensure external definitions.
       (when package-list-paths
-        (while package-list-paths
-          (let ((var (pop package-list-paths)))
+        (while package-list-paths (let ((var (pop package-list-paths)))
             (let ((filename
                    (file-name-concat buffer-directory (substring var 1))))
               (push
@@ -542,42 +518,6 @@ When SKIP-REQUIRE is set, don't require the package."
 ;; ---------------------------------------------------------------------------
 ;; Internal Functions
 
-(defun elisp-autofmt-forward-sexp-with-limit (limit)
-  "Move forward one sibling S-expression, within limit."
-  (let ((pos-init (point)))
-    (condition-case err
-        (progn
-          (forward-sexp)
-          t)
-      (error nil))
-
-    (cond
-     ((< limit (point))
-      (goto-char pos-init)
-      nil)
-     ((eq pos-init (point))
-      nil)
-     (t
-      t))))
-
-(defun elisp-autofmt-backward-sexp-with-limit (limit)
-  "Move backward one sibling S-expression, within limit."
-  (let ((pos-init (point)))
-    (condition-case err
-        (progn
-          (backward-sexp)
-          t)
-      (error nil))
-
-    (cond
-     ((< (point) limit)
-      (goto-char pos-init)
-      nil)
-     ((eq pos-init (point))
-      nil)
-     (t
-      t))))
-
 
 (defun elisp-autofmt--replace-buffer-contents-with-fastpath (buf)
   "Replace buffer contents with BUF, fast-path when undo is disabled.
@@ -588,7 +528,9 @@ Useful for fast operation, especially for automated conversion or tests."
     (cond
      ((and
        (eq t buffer-undo-list)
-       (or is-beg is-end))
+       (or
+        is-beg
+        is-end))
       ;; No undo, use a simple method instead of `replace-buffer-contents',
       ;; which has no benefit unless undo is in use.
       (erase-buffer)
@@ -600,356 +542,6 @@ Useful for fast operation, especially for automated conversion or tests."
         (goto-char (point-max)))))
      (t
       (replace-buffer-contents buf)))))
-
-
-(defun elisp-autofmt--next-long-line (fc)
-  "Moves the point to the beginning of the next line exceeding `fill-column'."
-  (let ((result nil)
-        (pos-init (point)))
-    (beginning-of-line)
-    (forward-line 1)
-    (while (and
-            (null result)
-            (not (eobp)))
-      (let ((eol (line-end-position)))
-        (let ((len (- eol (point))))
-          (cond
-           ((< len fc)
-            (goto-char (1+ eol)))
-           (t
-            (setq result len))))))
-    result))
-
-(defun elisp-autofmt--is-comment-or-string (pt)
-  "Is string or comment."
-  (let ((state (syntax-ppss pt)))
-    (or (nth 3 state) (nth 4 state))))
-
-(defun elisp-autofmt--syntax-prev-bracket (pt)
-  "A version of `syntax-ppss' to match curly braces.
-PT is typically the `(point)'."
-  (let ((beg
-         (ignore-errors
-           (elt (syntax-ppss pt) 1))))
-    beg))
-
-(defun elisp-autofmt--syntax-find-end-from-beg (beg)
-  ;; Note that `end' may be nil for un-matched brackets.
-  ;; The caller must handle this case.
-  (let ((end
-         (ignore-errors
-           (scan-sexps beg 1))))
-    end))
-
-
-(defun elisp-autofmt--indent-at-point (pt)
-  "A version of `syntax-ppss' to match curly braces.
-PT is typically the `(point)'."
-
-  (save-excursion
-    (goto-char pt)
-    (let ((beg (line-beginning-position)))
-      (goto-char beg)
-      (skip-chars-forward "[:blank:]")
-      (- (point) beg))))
-
-
-(defsubst elisp-autofmt--search-forward-open-sexp (end)
-  "Search forward syntax table for an opening bracket until END.
-This has the same behavior as `search-forward'."
-  (skip-syntax-forward "^(" (1- end))
-  (cond
-   ;; 4 is the code for opening brackets, see:
-   ;; https://www.gnu.org/software/emacs/manual/html_node/elisp/Syntax-Table-Internals.html
-   ((eq 4 (car (syntax-after (point))))
-    (forward-char 1)
-    t)
-   (t
-    nil)))
-
-(defun elisp-autofmt--wrap-long-line-at-point-by-parent ()
-  (let ((beg (elisp-autofmt--syntax-prev-bracket (point)))
-        (pt-prev (point))
-        (changed nil))
-    (when beg
-      (let ((ident-curr (elisp-autofmt--indent-at-point pt-prev)))
-        (unless (zerop ident-curr)
-          (let ((block-to-de-indent nil))
-            ;; Man loop, looking for the outer brackets.
-            (while beg
-              (let ((ident-next (elisp-autofmt--indent-at-point beg)))
-                (cond
-                 ((zerop ident-curr)
-                  (setq beg nil))
-                 (t
-                  ;; Check if we should wrap.
-                  ;; Convert this:
-                  ;;
-                  ;;    (long-function-name a b c
-                  ;;                        (right-shifted)
-                  ;;                        (lines)
-                  ;; To this:
-                  ;;    (long-function-name
-                  ;;      a b c
-                  ;;      (right-shifted)
-                  ;;      (lines)
-                  ;;
-                  ;; A little arbitrary, but only consider wrapping
-                  ;; arguments for 3 or more indentation levels.
-                  ;;
-                  (when (< 2 (- ident-curr ident-next))
-                    (let ((end (elisp-autofmt--syntax-find-end-from-beg beg)))
-                      (save-excursion
-                        (goto-char (1+ beg))
-                        (let ((eol (line-end-position)))
-                          (forward-sexp)
-                          ;; This line may have been wrapped before.
-                          ;; Only add new-line if there is an argument
-                          ;; on the same line after the first item
-                          ;; (typically a function call).
-                          (when (< (point) eol)
-                            (setq block-to-de-indent (cons (point) (cons beg end))))))))
-                  (setq pt-prev beg)
-                  (setq ident-curr ident-next)
-                  (setq beg (elisp-autofmt--syntax-prev-bracket beg))))))
-
-            (when block-to-de-indent
-              (pcase-let ((`(,pt . (,beg . ,end)) block-to-de-indent))
-                (goto-char pt)
-                (insert "\n")
-                (elisp-autofmt-indent-region
-                 (save-excursion
-                   (goto-char beg)
-                   (line-beginning-position))
-                 end)
-                (setq changed t)))))))
-    changed))
-
-(defun elisp-autofmt--line-break-sexp-with-limit (limit)
-  (let ((ofs 0))
-    ;; The moons are aligned, we can break the line into small parts.
-    (while (and
-            (< (point) limit)
-            (elisp-autofmt-forward-sexp-with-limit limit))
-      (when (< (point) limit)
-        ;; Only break if this is not the last argument.
-        (when (eq ?\s (char-after (point)))
-          (insert "\n"))
-        (setq ofs (1+ ofs))))
-    ofs))
-
-(defun elisp-autofmt--line-break-sexp-with-limit-kw-pair (limit)
-  (let ((ofs 0)
-        (beg-limit (point)))
-    (let ((beg (elisp-autofmt--syntax-prev-bracket (point))))
-      (when beg
-        (let ((end (elisp-autofmt--syntax-find-end-from-beg beg)))
-          (when end
-            ;; Clamp the limit.
-            (setq limit (min end limit))
-            (goto-char limit)
-            (when (elisp-autofmt-backward-sexp-with-limit beg-limit)
-              (let ((pt-prev (point))
-                    (is-kw-prev nil))
-                (while (< beg-limit (point))
-                  (let ((is-kw (eq ?: (char-after (point)))))
-                    (when (and
-                           is-kw
-                           (null is-kw-prev)
-                           (not (memq (char-before (point)) (list ?\( ?\[))))
-                      (insert "\n")
-                      (setq ofs (1+ ofs))
-                      (goto-char (1- (point))))
-
-                    (unless (elisp-autofmt-backward-sexp-with-limit beg-limit)
-                      (goto-char beg-limit))
-                    (setq pt-prev (point))
-                    (setq is-kw-prev is-kw))))
-              (goto-char limit))))))
-
-    ofs))
-
-(defun elisp-autofmt--line-break-sexp-with-limit-and-kw-pair-support (limit do-kw-pairs)
-  (cond
-   (do-kw-pairs
-    (elisp-autofmt--line-break-sexp-with-limit-kw-pair limit))
-   (t
-    (elisp-autofmt--line-break-sexp-with-limit limit))))
-
-(defun elisp-autofmt--wrap-long-line-at-point-by-splitting-impl (bol-override bol eol do-kw-pairs)
-  "Find any S-expression on this line with multiple arguments and split it."
-  (save-excursion
-    ;; FIXME: this line may be a comment or a string.
-    (let ((changed nil)
-          (s-expr-is-on-line nil))
-      (goto-char (or bol-override bol))
-      (when (elisp-autofmt--search-forward-open-sexp eol)
-        (unless (elisp-autofmt--is-comment-or-string (point))
-          (let ((beg (point))
-                (end (elisp-autofmt--syntax-find-end-from-beg (1- (point)))))
-            (setq bol-override beg)
-            (when end
-              (setq s-expr-is-on-line t)
-
-              ;; Trim the EOL by the end.
-              ;; FIXME: there may be a comment at the end of the line.
-              (setq eol (min eol (1- end)))
-
-              (let
-                  ((ofs
-                    (elisp-autofmt--line-break-sexp-with-limit-and-kw-pair-support
-                     eol
-                     do-kw-pairs)))
-                (unless (zerop ofs)
-                  (setq changed t)
-                  (setq eol (+ ofs eol))
-                  (setq end (+ ofs end))))
-
-              (when changed
-                (elisp-autofmt-indent-region bol end)
-
-                (when nil
-                  (condition-case-unless-debug err
-                      (elisp-autofmt-indent-region bol end)
-                    (error (message "Unexpected indent-failure!"))))))))
-
-        (when (and
-               s-expr-is-on-line
-               (null changed)
-               (< bol-override eol))
-          (setq
-           changed
-           (elisp-autofmt--wrap-long-line-at-point-by-splitting-impl
-            bol-override
-            bol
-            eol
-            do-kw-pairs)))
-
-        changed))))
-
-(defun elisp-autofmt--wrap-long-line-at-point-by-splitting (do-kw-pairs)
-  (let ((bol (line-beginning-position))
-        (eol (line-end-position))
-        (changed nil)
-        (ofs 0))
-
-    ;; If the S-expression was not on this line,
-    ;; simply split all items in this S-expression.
-    (goto-char bol)
-    (cond
-     (do-kw-pairs
-      ;; Wrap pairing up properties.
-      (setq ofs (elisp-autofmt--line-break-sexp-with-limit-kw-pair eol))
-      (when (zerop ofs)
-        (setq ofs (elisp-autofmt--line-break-sexp-with-limit eol))))
-
-     (t
-      ;; Wrap all.
-      (setq ofs (elisp-autofmt--line-break-sexp-with-limit eol))))
-
-    (unless (zerop ofs)
-      (setq eol (+ eol ofs)))
-
-    (cond
-     (changed
-      (elisp-autofmt-indent-region bol eol))
-     (t
-      (elisp-autofmt--wrap-long-line-at-point-by-splitting-impl nil bol eol do-kw-pairs)))))
-
-(defun elisp-autofmt--extract-tabs-as-markers ()
-  (goto-char (point-max))
-  (let ((result (list)))
-    (let ((positions (list)))
-      (while (search-backward "\t" nil t)
-        (let ((pt (match-beginning 0)))
-          (unless (elisp-autofmt--is-comment-or-string pt)
-            (push pt positions))))
-      (when positions
-        (let ((ofs 0))
-          (while positions
-            (let ((pt (pop positions)))
-              (let ((pt-x (- pt ofs)))
-                (push (set-marker (make-marker) pt-x) result)
-                (delete-region pt-x (1+ pt-x))
-                (setq ofs (1+ ofs))))))))
-    result))
-
-(defun elisp-autofmt--would-wrapping-fit (beg end eol)
-  ""
-  (let ((line-content-length (1+ (- eol end))))
-    (let ((prev-eol (1- beg)))
-      (goto-char prev-eol)
-      (let ((prev-bol (line-beginning-position)))
-        (let ((prev-line-width (- prev-eol prev-bol)))
-          (< (+ prev-line-width line-content-length) fill-column))))))
-
-(defun elisp-autofmt--replace-buffer-contents-with-indent-and-line-wrap (buf)
-  (let ((buf-dst (current-buffer)))
-    (with-current-buffer buf
-      ;; TODO: turn undo on later?
-      (setq buffer-undo-list t)
-      (setq pending-undo-list nil)
-      (emacs-lisp-mode)
-      (setq indent-tabs-mode nil)
-      (setq fill-column 99)
-
-      (let ((line-join-candidate-markers (elisp-autofmt--extract-tabs-as-markers)))
-        (let ((last-state (cons 0 0))
-              (this-line-length 0))
-          (elisp-autofmt-indent-region (point-min) (point-max) nil)
-
-          (goto-char (point-min))
-          (while (setq this-line-length (elisp-autofmt--next-long-line fill-column))
-
-            (unless (and
-                     (eq (car last-state) (point))
-                     (eq (cdr last-state) this-line-length))
-              (setcar last-state (point))
-              (setcdr last-state this-line-length)
-              (when (save-excursion
-                      (elisp-autofmt--wrap-long-line-at-point-by-parent))
-                ;; TODO: forward-line may fail in rare cases.
-                (forward-line -1))))
-
-          (dolist (do-kw-pairs (list t nil))
-            (goto-char (point-min))
-            (while (setq this-line-length (elisp-autofmt--next-long-line fill-column))
-              (unless (and
-                       (eq (car last-state) (point))
-                       (eq (cdr last-state) this-line-length))
-                (setcar last-state (point))
-                (setcdr last-state this-line-length)
-                (when (save-excursion
-                        (elisp-autofmt--wrap-long-line-at-point-by-splitting do-kw-pairs))
-                  ;; Re-scan the lines in-case multiple wrapping is needed.
-
-                  ;; TODO: forward-line may fail in rare cases.
-                  (forward-line -1))))))
-
-        ;; (setq line-join-candidate-markers (nreverse line-join-candidate-markers))
-        (while line-join-candidate-markers
-          ;; This will always be at the line beginning.
-
-          ;; Note that these markers are "NEVER" added after comments,
-          ;; so there is no risk of joining back into a comment.
-          (let* ((beg
-                  (progn
-                    (goto-char (marker-position (pop line-join-candidate-markers)))
-                    (line-beginning-position)))
-                 (eol (line-end-position))
-
-                 (end
-                  (progn
-                    (skip-chars-forward "[:blank:]" eol)
-                    (point))))
-
-            (when (elisp-autofmt--would-wrapping-fit beg end eol)
-              (let ((prev-eol (1- beg)))
-                (delete-region prev-eol end)
-                (goto-char prev-eol)
-                (insert " "))))))))
-
-  (elisp-autofmt--replace-buffer-contents-with-fastpath buf))
 
 (defun elisp-autofmt--region-impl (stdout-buffer stderr-buffer &optional assume-file-name)
   "Auto format the current region using temporary STDOUT-BUFFER & STDERR-BUFFER.
@@ -989,7 +581,10 @@ Optional argument ASSUME-FILE-NAME overrides the file name used for this buffer.
          (command-with-args
           (append
            (list
-            (or elisp-autofmt-python-bin "python3") elisp-autofmt--bin
+            (or
+             elisp-autofmt-python-bin
+             "python3")
+            elisp-autofmt--bin
             ;; No messages.
             "--quiet"
             ;; Don't use the file, use the stdin instead.
@@ -1008,7 +603,9 @@ Optional argument ASSUME-FILE-NAME overrides the file name used for this buffer.
 
            ;; Optionally read in definitions.
            (cond
-            ((or elisp-autofmt-use-function-defs elisp-autofmt-use-default-override-defs)
+            ((or
+              elisp-autofmt-use-function-defs
+              elisp-autofmt-use-default-override-defs)
              (list
               (concat
                "--fmt-defs-dir="
@@ -1051,22 +648,22 @@ Optional argument ASSUME-FILE-NAME overrides the file name used for this buffer.
                   (erase-buffer)))))))
 
       (condition-case err
-          (progn
-            (process-send-region proc (point-min) (point-max))
-            (process-send-eof proc))
+          (progn (process-send-region proc (point-min) (point-max)) (process-send-eof proc))
         (file-error
          ;; Formatting exited with an error, closing the `stdin' during execution.
          ;; Even though the `stderr' will almost always be set,
          ;; store the error as it may show additional context.
          (setq pipe-err-as-string (error-message-string err))))
 
-      (while (not sentinel-called)
-        (accept-process-output))
+      (while (not sentinel-called) (accept-process-output))
       (set-process-sentinel proc #'ignore)
 
       (let ((exit-code (process-exit-status proc)))
         (cond
-         ((or (not (eq exit-code 2)) stderr-as-string pipe-err-as-string)
+         ((or
+           (not (eq exit-code 2))
+           stderr-as-string
+           pipe-err-as-string)
           (when pipe-err-as-string
             (message "elisp-autofmt: error code %d, sending input (%s)"
                      exit-code pipe-err-as-string))
@@ -1078,11 +675,12 @@ Optional argument ASSUME-FILE-NAME overrides the file name used for this buffer.
                      command-with-args exit-code))
           nil)
          (t
-          (cond
-           (elisp-autofmt-use-emacs-code-style
-            (elisp-autofmt--replace-buffer-contents-with-indent-and-line-wrap stdout-buffer))
-           (t ;; `elisp-autofmt.py' handled wrapping.
-            (elisp-autofmt--replace-buffer-contents-with-fastpath stdout-buffer)))))))))
+          ;; Otherwise `elisp-autofmt.py' handled wrapping.
+          (when elisp-autofmt-use-emacs-code-style
+            (require 'elisp-autofmt-with-emacs)
+            (elisp-autofmt-with-emacs stdout-buffer))
+
+          (elisp-autofmt--replace-buffer-contents-with-fastpath stdout-buffer)))))))
 
 (defun elisp-autofmt--region (&optional assume-file-name)
   "Auto format the current region.

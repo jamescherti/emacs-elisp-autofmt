@@ -192,7 +192,7 @@ def apply_relaxed_wrap_when_multiple_args_any(node_parent: NdSexp, do_custom_wra
         apply_relaxed_wrap(node_parent, do_custom_wrap)
 
 
-def tag_soft_wrap(node_parent: NdSexp, nl: List[bool]):
+def tag_soft_wrap(node_parent: NdSexp, nl: List[bool]) -> None:
     for i, node in enumerate(node_parent.nodes_only_code):
         if nl[i] is False and node.force_newline is True:
             node.force_newline_is_soft |= True
@@ -787,12 +787,10 @@ class NdSexp(Node):
                         # these are used to define a string literal across multiple lines.
                         if node_prev.data == '\\' and (node_prev.original_line != node.original_line):
                             node.force_newline = True
-
-                    # if isinstance(node, NdSexp):
-                    #     if not do_custom_wrap:
-                    #         if node_prev is not None:
-                    #             if node.is_multiline():
-                    #                 node.force_newline = True
+                    elif isinstance(node_prev, NdSexp):
+                        if not do_custom_wrap:
+                            if node_prev.is_multiline():
+                                node.force_newline = True
 
             force_newline |= node.force_newline
             node_prev = node

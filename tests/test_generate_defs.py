@@ -29,6 +29,7 @@ def generate_defs_builtin(output: str) -> None:
     cmd = (
         EMACS_BIN,
         "--batch",
+        "-l", os.path.join(BASE_DIR, "elisp-autofmt-with-emacs.el"),
         "-l", os.path.join(BASE_DIR, "elisp-autofmt.el"),
         "-f", "elisp-autofmt--gen-builtin-defs",
     )
@@ -43,6 +44,7 @@ def generate_defs_package(output: str, package: str) -> None:
     cmd = (
         EMACS_BIN,
         "--batch",
+        "-l", os.path.join(BASE_DIR, "elisp-autofmt-with-emacs.el"),
         "-l", os.path.join(BASE_DIR, "elisp-autofmt.el"),
         "-f", "elisp-autofmt--gen-package-defs",
     )
