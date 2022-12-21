@@ -859,7 +859,7 @@ This has the same behavior as `search-forward'."
                   (setq end (+ ofs end))))
 
               (when changed
-                (elisp-autofmt-indent-region beg end)))))
+                (elisp-autofmt-indent-region bol end)))))
 
         (when (and
                s-expr-is-on-line
