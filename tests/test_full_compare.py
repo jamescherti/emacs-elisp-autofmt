@@ -26,7 +26,7 @@ def emacs_elisp_autofmt_file_as_str(filepath: str) -> str:
     cmd = (
         EMACS_BIN,
         "--batch",
-        "-l", os.path.join(BASE_DIR, "elisp-autofmt-with-emacs.el"),
+        "-l", os.path.join(BASE_DIR, "elisp-autofmt-native.el"),
         "-l", os.path.join(BASE_DIR, "elisp-autofmt.el"),
         filepath,
         "--eval", (

@@ -1,4 +1,4 @@
-;;; elisp-autofmt-with-emacs.el --- ELisp auto-format (native) -*- lexical-binding: t -*-
+;;; elisp-autofmt-native.el --- ELisp auto-format (native) -*- lexical-binding: t -*-
 
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 ;; Copyright (C) 2022  Campbell Barton
@@ -37,7 +37,7 @@ time is displayed."
 ;; ---------------------------------------------------------------------------
 ;; Internal Syntax Table Utilities
 
-(defun elisp-autofmt-with-emacs--forward-sexp-with-limit (limit)
+(defun elisp-autofmt-native--forward-sexp-with-limit (limit)
   "Move forward one sibling S-expression, within limit."
   (let ((pos-init (point)))
     (condition-case err
@@ -55,7 +55,7 @@ time is displayed."
      (t
       t))))
 
-(defun elisp-autofmt-with-emacs--backward-sexp-with-limit (limit)
+(defun elisp-autofmt-native--backward-sexp-with-limit (limit)
   "Move backward one sibling S-expression, within limit."
   (let ((pos-init (point)))
     (condition-case err
@@ -73,12 +73,12 @@ time is displayed."
      (t
       t))))
 
-(defun elisp-autofmt-with-emacs--is-comment-or-string (pt)
+(defun elisp-autofmt-native--is-comment-or-string (pt)
   "Is string or comment."
   (let ((state (syntax-ppss pt)))
     (or (nth 3 state) (nth 4 state))))
 
-(defun elisp-autofmt-with-emacs--syntax-prev-bracket (pt)
+(defun elisp-autofmt-native--syntax-prev-bracket (pt)
   "A version of `syntax-ppss' to match curly braces.
 PT is typically the `(point)'."
   (let ((beg
@@ -86,7 +86,7 @@ PT is typically the `(point)'."
            (elt (syntax-ppss pt) 1))))
     beg))
 
-(defun elisp-autofmt-with-emacs--syntax-find-end-from-beg (beg)
+(defun elisp-autofmt-native--syntax-find-end-from-beg (beg)
   ;; Note that `end' may be nil for un-matched brackets.
   ;; The caller must handle this case.
   (let ((end
@@ -94,7 +94,7 @@ PT is typically the `(point)'."
            (scan-sexps beg 1))))
     end))
 
-(defsubst elisp-autofmt-with-emacs--search-forward-open-sexp (end)
+(defsubst elisp-autofmt-native--search-forward-open-sexp (end)
   "Search forward syntax table for an opening bracket until END.
 This has the same behavior as `search-forward'."
   (skip-syntax-forward "^(" (1- end))
@@ -107,7 +107,7 @@ This has the same behavior as `search-forward'."
    (t
     nil)))
 
-(defun elisp-autofmt-with-emacs--search-forward-open-sexp-only-code (end)
+(defun elisp-autofmt-native--search-forward-open-sexp-only-code (end)
   "Search forward syntax table for an opening bracket until END.
 This has the same behavior as `search-forward'."
   (skip-syntax-forward "^(" (1- end))
@@ -116,16 +116,16 @@ This has the same behavior as `search-forward'."
    ;; https://www.gnu.org/software/emacs/manual/html_node/elisp/Syntax-Table-Internals.html
    ((eq 4 (car (syntax-after (point))))
     (forward-char 1)
-    (or (null (elisp-autofmt-with-emacs--is-comment-or-string (point)))
+    (or (null (elisp-autofmt-native--is-comment-or-string (point)))
         ;; Search again.
-        (elisp-autofmt-with-emacs--search-forward-open-sexp-only-code end)))
+        (elisp-autofmt-native--search-forward-open-sexp-only-code end)))
    (t
     nil)))
 
 ;; ---------------------------------------------------------------------------
 ;; Internal Functions
 
-(defmacro elisp-autofmt-with-emacs--with-advice (fn-orig where fn-advice &rest body)
+(defmacro elisp-autofmt-native--with-advice (fn-orig where fn-advice &rest body)
   "Execute BODY with advice added WHERE using FN-ADVICE temporarily added to FN-ORIG."
   (declare
    (indent 1))
@@ -135,32 +135,32 @@ This has the same behavior as `search-forward'."
                        ,@body)
        (advice-remove ,fn-orig fn-advice-var))))
 
-(defun elisp-autofmt-with-emacs--indent-region (beg end &optional column)
+(defun elisp-autofmt-native--indent-region (beg end &optional column)
   "Run `indent-region' from BEG, END and COLUMN.
 This runs without a progress reporter."
   ;; Fake the mini-buffer being enabled, so as not to run the progress reporter.
-  (elisp-autofmt-with-emacs--with-advice 'minibufferp :override (lambda (&rest args) t)
+  (elisp-autofmt-native--with-advice 'minibufferp :override (lambda (&rest args) t)
                                          (indent-region beg end column)))
 
-(defun elisp-autofmt-with-emacs--indent-region-expanded (beg end &optional column)
+(defun elisp-autofmt-native--indent-region-expanded (beg end &optional column)
   "Run `indent-region' from BEG, END and COLUMN.
 This runs without a progress reporter."
   ;; WARNING: for some reason expanding the end is needed for correct results.
   (save-excursion
     (goto-char beg)
     (beginning-of-line)
-    (let ((sexpr-beg (elisp-autofmt-with-emacs--syntax-prev-bracket (point))))
+    (let ((sexpr-beg (elisp-autofmt-native--syntax-prev-bracket (point))))
       (when sexpr-beg
-        (let ((sexpr-end (elisp-autofmt-with-emacs--syntax-find-end-from-beg sexpr-beg)))
+        (let ((sexpr-end (elisp-autofmt-native--syntax-find-end-from-beg sexpr-beg)))
           (when sexpr-end
             (when (< end sexpr-end)
               (setq end sexpr-end)))))))
 
   ;; Fake the mini-buffer being enabled, so as not to run the progress reporter.
-  (elisp-autofmt-with-emacs--with-advice 'minibufferp :override (lambda (&rest args) t)
+  (elisp-autofmt-native--with-advice 'minibufferp :override (lambda (&rest args) t)
                                          (indent-region beg end column)))
 
-(defun elisp-autofmt-with-emacs--next-long-line ()
+(defun elisp-autofmt-native--next-long-line ()
   "Moves the point to the beginning of the next line exceeding `fill-column'."
   (let ((result nil)
         (pos-init (point)))
@@ -178,7 +178,7 @@ This runs without a progress reporter."
     result))
 
 
-(defun elisp-autofmt-with-emacs--indent-at-point (pt)
+(defun elisp-autofmt-native--indent-at-point (pt)
   "A version of `syntax-ppss' to match curly braces.
 PT is typically the `(point)'."
 
@@ -189,17 +189,17 @@ PT is typically the `(point)'."
       (skip-chars-forward "[:blank:]")
       (- (point) beg))))
 
-(defun elisp-autofmt-with-emacs--wrap-long-line-at-point-by-parent ()
-  (let ((beg (elisp-autofmt-with-emacs--syntax-prev-bracket (point)))
+(defun elisp-autofmt-native--wrap-long-line-at-point-by-parent ()
+  (let ((beg (elisp-autofmt-native--syntax-prev-bracket (point)))
         (pt-prev (point))
         (changed nil))
     (when beg
-      (let ((ident-curr (elisp-autofmt-with-emacs--indent-at-point pt-prev)))
+      (let ((ident-curr (elisp-autofmt-native--indent-at-point pt-prev)))
         (unless (zerop ident-curr)
           (let ((block-to-de-indent nil))
             ;; Man loop, looking for the outer brackets.
             (while beg
-              (let ((ident-next (elisp-autofmt-with-emacs--indent-at-point beg)))
+              (let ((ident-next (elisp-autofmt-native--indent-at-point beg)))
                 (cond
                  ((zerop ident-curr)
                   (setq beg nil))
@@ -220,7 +220,7 @@ PT is typically the `(point)'."
                   ;; arguments for 3 or more indentation levels.
                   ;;
                   (when (< 2 (- ident-curr ident-next))
-                    (let ((end (elisp-autofmt-with-emacs--syntax-find-end-from-beg beg)))
+                    (let ((end (elisp-autofmt-native--syntax-find-end-from-beg beg)))
                       (save-excursion
                         (goto-char (1+ beg))
                         (let ((eol (line-end-position)))
@@ -233,13 +233,13 @@ PT is typically the `(point)'."
                             (setq block-to-de-indent (cons (point) (cons beg end))))))))
                   (setq pt-prev beg)
                   (setq ident-curr ident-next)
-                  (setq beg (elisp-autofmt-with-emacs--syntax-prev-bracket beg))))))
+                  (setq beg (elisp-autofmt-native--syntax-prev-bracket beg))))))
 
             (when block-to-de-indent
               (pcase-let ((`(,pt . (,beg . ,end)) block-to-de-indent))
                 (goto-char pt)
                 (insert "\n")
-                (elisp-autofmt-with-emacs--indent-region
+                (elisp-autofmt-native--indent-region
                  (save-excursion
                    (goto-char beg)
                    (line-beginning-position))
@@ -247,7 +247,7 @@ PT is typically the `(point)'."
                 (setq changed t)))))))
     changed))
 
-(defun elisp-autofmt-with-emacs--line-break-sexp-with-limit (line-join-candidate-extra limit)
+(defun elisp-autofmt-native--line-break-sexp-with-limit (line-join-candidate-extra limit)
   "Split up sibling expressions after point until LIMIT."
   (let ((ofs 0))
 
@@ -258,7 +258,7 @@ PT is typically the `(point)'."
 
       ;; The moons are aligned, we can break the line into small parts.
       (while (and (< (point) limit)
-                  (elisp-autofmt-with-emacs--forward-sexp-with-limit limit))
+                  (elisp-autofmt-native--forward-sexp-with-limit limit))
         (when (< (point) limit)
 
           (save-excursion
@@ -291,7 +291,7 @@ PT is typically the `(point)'."
     ofs))
 
 (defun
-    elisp-autofmt-with-emacs--wrap-long-line-at-point-by-splitting-impl
+    elisp-autofmt-native--wrap-long-line-at-point-by-splitting-impl
     (line-join-candidate-extra bol-override bol eol)
   "Find any S-expression on this line with multiple arguments and split it.
 Optionally use BOL-OVERRIDE to override BOL (beginning-of-line).
@@ -302,10 +302,10 @@ EOL use the (line-end-position) which is maintained even when lines are split."
           (s-expr-is-on-line nil))
       (goto-char
        (or bol-override bol))
-      (when (elisp-autofmt-with-emacs--search-forward-open-sexp-only-code eol)
-        (unless (elisp-autofmt-with-emacs--is-comment-or-string (point))
+      (when (elisp-autofmt-native--search-forward-open-sexp-only-code eol)
+        (unless (elisp-autofmt-native--is-comment-or-string (point))
           (let ((beg (point))
-                (end (elisp-autofmt-with-emacs--syntax-find-end-from-beg (1- (point)))))
+                (end (elisp-autofmt-native--syntax-find-end-from-beg (1- (point)))))
             (setq bol-override beg)
             (when end
               (setq s-expr-is-on-line t)
@@ -317,7 +317,7 @@ EOL use the (line-end-position) which is maintained even when lines are split."
 
               (let
                   ((ofs
-                    (elisp-autofmt-with-emacs--line-break-sexp-with-limit
+                    (elisp-autofmt-native--line-break-sexp-with-limit
                      line-join-candidate-extra
                      eol)))
                 (unless (zerop ofs)
@@ -326,11 +326,11 @@ EOL use the (line-end-position) which is maintained even when lines are split."
                   (setq end (+ ofs end))))
 
               (when changed
-                (elisp-autofmt-with-emacs--indent-region-expanded bol end)
+                (elisp-autofmt-native--indent-region-expanded bol end)
 
                 (when nil
                   (condition-case-unless-debug err
-                      (elisp-autofmt-with-emacs--indent-region bol end)
+                      (elisp-autofmt-native--indent-region bol end)
                     (error (message "Unexpected indent-failure!"))))))))
 
         (when (and s-expr-is-on-line
@@ -338,7 +338,7 @@ EOL use the (line-end-position) which is maintained even when lines are split."
                    (< bol-override eol))
           (setq
            changed
-           (elisp-autofmt-with-emacs--wrap-long-line-at-point-by-splitting-impl
+           (elisp-autofmt-native--wrap-long-line-at-point-by-splitting-impl
             line-join-candidate-extra
             bol-override
             bol
@@ -346,7 +346,7 @@ EOL use the (line-end-position) which is maintained even when lines are split."
 
         changed))))
 
-(defun elisp-autofmt-with-emacs--wrap-long-line-at-point-by-splitting (line-join-candidate-extra)
+(defun elisp-autofmt-native--wrap-long-line-at-point-by-splitting (line-join-candidate-extra)
   (let ((bol (line-beginning-position))
         (eol (line-end-position))
         (changed nil)
@@ -359,29 +359,29 @@ EOL use the (line-end-position) which is maintained even when lines are split."
     ;; Wrap all.
     (setq
      ofs
-     (elisp-autofmt-with-emacs--line-break-sexp-with-limit line-join-candidate-extra eol))
+     (elisp-autofmt-native--line-break-sexp-with-limit line-join-candidate-extra eol))
 
     (unless (zerop ofs)
       (setq eol (+ eol ofs)))
 
     (cond
      (changed
-      (elisp-autofmt-with-emacs--indent-region bol eol))
+      (elisp-autofmt-native--indent-region bol eol))
      (t
-      (elisp-autofmt-with-emacs--wrap-long-line-at-point-by-splitting-impl
+      (elisp-autofmt-native--wrap-long-line-at-point-by-splitting-impl
        line-join-candidate-extra
        nil
        bol
        eol)))))
 
-(defun elisp-autofmt-with-emacs--extract-tabs-as-markers ()
+(defun elisp-autofmt-native--extract-tabs-as-markers ()
   "Extract TAB characters as markers for soft indent (re-wrap as needed)."
   (goto-char (point-max))
   (let ((result (list)))
     (let ((positions (list)))
       (while (search-backward "\t" nil t)
         (let ((pt (match-beginning 0)))
-          (unless (elisp-autofmt-with-emacs--is-comment-or-string pt)
+          (unless (elisp-autofmt-native--is-comment-or-string pt)
             (push pt positions))))
       ;; Build list in a separate pass since character deletion
       ;; causes additional work updating the syntax table.
@@ -395,7 +395,7 @@ EOL use the (line-end-position) which is maintained even when lines are split."
                 (setq ofs (1+ ofs))))))))
     result))
 
-(defun elisp-autofmt-with-emacs--would-wrapping-fit (beg end eol)
+(defun elisp-autofmt-native--would-wrapping-fit (beg end eol)
   "Return non-nil if the line from BEG can be wrapped.
 END represents the first non white-space character.
 EOL represents the line-ending for BEG."
@@ -406,36 +406,36 @@ EOL represents the line-ending for BEG."
         (let ((prev-line-width (- prev-eol prev-bol)))
           (< (+ prev-line-width line-content-length) fill-column))))))
 
-(defun elisp-autofmt-with-emacs--format-current-buffer ()
+(defun elisp-autofmt-native--format-current-buffer ()
   "Indent and wrap lines for the current buffer."
-  (let ((line-join-candidate-markers (elisp-autofmt-with-emacs--extract-tabs-as-markers))
+  (let ((line-join-candidate-markers (elisp-autofmt-native--extract-tabs-as-markers))
         (line-join-candidate-extra (cons nil nil)))
     (let ((this-line-length 0))
 
-      (elisp-autofmt-with-emacs--indent-region (point-min) (point-max) nil)
+      (elisp-autofmt-native--indent-region (point-min) (point-max) nil)
 
       (let ((last-state (cons 0 0)))
         (goto-char (point-min))
-        (while (setq this-line-length (elisp-autofmt-with-emacs--next-long-line))
+        (while (setq this-line-length (elisp-autofmt-native--next-long-line))
           (unless (and (eq (car last-state) (point))
                        (eq (cdr last-state) this-line-length))
             (setcar last-state (point))
             (setcdr last-state this-line-length)
             (when (save-excursion
-                    (elisp-autofmt-with-emacs--wrap-long-line-at-point-by-splitting
+                    (elisp-autofmt-native--wrap-long-line-at-point-by-splitting
                      line-join-candidate-extra))
               ;; Re-scan the lines in-case multiple wrapping is needed.
               (forward-line -1)))))
 
       (let ((last-state (cons 0 0)))
         (goto-char (point-min))
-        (while (setq this-line-length (elisp-autofmt-with-emacs--next-long-line))
+        (while (setq this-line-length (elisp-autofmt-native--next-long-line))
           (unless (and (eq (car last-state) (point))
                        (eq (cdr last-state) this-line-length))
             (setcar last-state (point))
             (setcdr last-state this-line-length)
             (when (save-excursion
-                    (elisp-autofmt-with-emacs--wrap-long-line-at-point-by-parent))
+                    (elisp-autofmt-native--wrap-long-line-at-point-by-parent))
               (forward-line -1))))))
 
     (let ((line-join-candidate-extra-list (cdr line-join-candidate-extra)))
@@ -468,10 +468,10 @@ EOL represents the line-ending for BEG."
                   (goto-char beg)
                   (let ((is-multi-line nil))
                     ;; Needed for the search to work.
-                    (when (elisp-autofmt-with-emacs--search-forward-open-sexp-only-code eol)
+                    (when (elisp-autofmt-native--search-forward-open-sexp-only-code eol)
                       (let
                           ((sexpr-end
-                            (elisp-autofmt-with-emacs--syntax-find-end-from-beg (point))))
+                            (elisp-autofmt-native--syntax-find-end-from-beg (point))))
                         (when sexpr-end
                           (when (<= eol sexpr-end)
                             (setq is-multi-line t)))))
@@ -480,19 +480,19 @@ EOL represents the line-ending for BEG."
                     (unless is-multi-line
                       (goto-char beg)
                       (forward-line -1)
-                      (let ((sexpr-beg (elisp-autofmt-with-emacs--syntax-prev-bracket (point))))
+                      (let ((sexpr-beg (elisp-autofmt-native--syntax-prev-bracket (point))))
                         (when sexpr-beg
                           ;; The beginning starts before the line beginning.
                           (when (< sexpr-beg (point))
                             (let
                                 ((sexpr-end
-                                  (elisp-autofmt-with-emacs--syntax-find-end-from-beg sexpr-beg)))
+                                  (elisp-autofmt-native--syntax-find-end-from-beg sexpr-beg)))
                               (when sexpr-end
                                 (when (<= sexpr-end (line-end-position))
                                   (setq is-multi-line t))))))))
                     is-multi-line))
 
-          (when (elisp-autofmt-with-emacs--would-wrapping-fit beg end eol)
+          (when (elisp-autofmt-native--would-wrapping-fit beg end eol)
             (let ((prev-eol (1- beg)))
               (delete-region prev-eol end)
               (goto-char prev-eol)
@@ -502,7 +502,7 @@ EOL represents the line-ending for BEG."
 ;; Main Function
 
 ;;;###autoload
-(defun elisp-autofmt-with-emacs (buf)
+(defun elisp-autofmt-native (buf)
   "Format BUF using settings from the current buffer."
   (let ((buf-dst (current-buffer))
         (orig-fill-column fill-column))
@@ -518,7 +518,7 @@ EOL represents the line-ending for BEG."
       (setq-local indent-tabs-mode nil)
       (setq-local fill-column orig-fill-column)
 
-      (elisp-autofmt-with-emacs--format-current-buffer))))
+      (elisp-autofmt-native--format-current-buffer))))
 
-(provide 'elisp-autofmt-with-emacs)
-;;; elisp-autofmt-with-emacs.el ends here
+(provide 'elisp-autofmt-native)
+;;; elisp-autofmt-native.el ends here

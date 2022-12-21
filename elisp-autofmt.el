@@ -21,7 +21,7 @@
 ;;; Code:
 
 (eval-when-compile
-  (require 'elisp-autofmt-with-emacs))
+  (require 'elisp-autofmt-native))
 
 ;; ---------------------------------------------------------------------------
 ;; Public Custom Variables
@@ -659,8 +659,8 @@ Optional argument ASSUME-FILE-NAME overrides the file name used for this buffer.
          (t
           ;; Otherwise `elisp-autofmt.py' handled wrapping.
           (when elisp-autofmt-use-emacs-code-style
-            (require 'elisp-autofmt-with-emacs)
-            (elisp-autofmt-with-emacs stdout-buffer))
+            (require 'elisp-autofmt-native)
+            (elisp-autofmt-native stdout-buffer))
 
           (elisp-autofmt--replace-buffer-contents-with-fastpath stdout-buffer)))))))
 
