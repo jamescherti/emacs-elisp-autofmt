@@ -290,65 +290,9 @@ PT is typically the `(point)'."
 
     ofs))
 
-(defun elisp-autofmt-with-emacs--line-break-sexp-with-limit-kw-pair (limit)
-  "Split up sibling expressions after point until LIMIT with keyword pairing."
-  (let ((ofs 0)
-        (beg-limit (point)))
-    (let ((beg (elisp-autofmt-with-emacs--syntax-prev-bracket (point))))
-      (when beg
-        (let ((end (elisp-autofmt-with-emacs--syntax-find-end-from-beg beg)))
-          (when end
-            ;; Clamp the limit.
-            (setq limit
-                  (min end limit))
-            (goto-char limit)
-            (when (elisp-autofmt-with-emacs--backward-sexp-with-limit beg-limit)
-              (let ((pt-prev (point))
-                    (is-kw-prev nil)
-                    (non-kw-count 0))
-                (while (< beg-limit (point))
-                  (let ((is-kw (eq ?: (char-after (point)))))
-                    (cond
-                     (is-kw
-                      (when (and (null is-kw-prev)
-                                 (not (memq (char-before (point)) (list ?\( ?\[))))
-                        (insert "\n")
-                        (setq ofs (1+ ofs))
-                        (goto-char (1- (point)))))
-                     ((< 0 non-kw-count)
-                      ;; Account for multiple non-keyword arguments after a keyword.
-                      (save-excursion
-                        (goto-char pt-prev)
-                        (setq ofs (1+ ofs)))))
-
-                    (cond
-                     (is-kw
-                      (setq non-kw-count 0))
-                     (t
-                      (setq non-kw-count (1+ non-kw-count))))
-
-                    (unless (elisp-autofmt-with-emacs--backward-sexp-with-limit beg-limit)
-                      (goto-char beg-limit))
-                    (setq pt-prev (point))
-                    (setq is-kw-prev is-kw))))
-              (goto-char limit))))))
-
-    ofs))
-
-(defun
-    elisp-autofmt-with-emacs--line-break-sexp-with-limit-and-kw-pair-support
-    (line-join-candidate-extra limit do-kw-pairs)
-  "Break arguments in the current S-expression until LIMIT.
-When DO-KW-PAIRS is non-nil, pair up keywords and their values."
-  (cond
-   (do-kw-pairs
-    (elisp-autofmt-with-emacs--line-break-sexp-with-limit-kw-pair limit))
-   (t
-    (elisp-autofmt-with-emacs--line-break-sexp-with-limit line-join-candidate-extra limit))))
-
 (defun
     elisp-autofmt-with-emacs--wrap-long-line-at-point-by-splitting-impl
-    (line-join-candidate-extra bol-override bol eol do-kw-pairs)
+    (line-join-candidate-extra bol-override bol eol)
   "Find any S-expression on this line with multiple arguments and split it.
 Optionally use BOL-OVERRIDE to override BOL (beginning-of-line).
 EOL use the (line-end-position) which is maintained even when lines are split."
@@ -373,10 +317,9 @@ EOL use the (line-end-position) which is maintained even when lines are split."
 
               (let
                   ((ofs
-                    (elisp-autofmt-with-emacs--line-break-sexp-with-limit-and-kw-pair-support
+                    (elisp-autofmt-with-emacs--line-break-sexp-with-limit
                      line-join-candidate-extra
-                     eol
-                     do-kw-pairs)))
+                     eol)))
                 (unless (zerop ofs)
                   (setq changed t)
                   (setq eol (+ ofs eol))
@@ -399,14 +342,11 @@ EOL use the (line-end-position) which is maintained even when lines are split."
             line-join-candidate-extra
             bol-override
             bol
-            eol
-            do-kw-pairs)))
+            eol)))
 
         changed))))
 
-(defun
-    elisp-autofmt-with-emacs--wrap-long-line-at-point-by-splitting
-    (line-join-candidate-extra do-kw-pairs)
+(defun elisp-autofmt-with-emacs--wrap-long-line-at-point-by-splitting (line-join-candidate-extra)
   (let ((bol (line-beginning-position))
         (eol (line-end-position))
         (changed nil)
@@ -415,19 +355,11 @@ EOL use the (line-end-position) which is maintained even when lines are split."
     ;; If the S-expression was not on this line,
     ;; simply split all items in this S-expression.
     (goto-char bol)
-    (cond
-     (do-kw-pairs
-      ;; Wrap pairing up properties.
-      (setq ofs (elisp-autofmt-with-emacs--line-break-sexp-with-limit-kw-pair eol))
-      (when (zerop ofs)
-        (goto-char bol)
-        (setq ofs (elisp-autofmt-with-emacs--line-break-sexp-with-limit eol))))
 
-     (t
-      ;; Wrap all.
-      (setq
-       ofs
-       (elisp-autofmt-with-emacs--line-break-sexp-with-limit line-join-candidate-extra eol))))
+    ;; Wrap all.
+    (setq
+     ofs
+     (elisp-autofmt-with-emacs--line-break-sexp-with-limit line-join-candidate-extra eol))
 
     (unless (zerop ofs)
       (setq eol (+ eol ofs)))
@@ -440,8 +372,7 @@ EOL use the (line-end-position) which is maintained even when lines are split."
        line-join-candidate-extra
        nil
        bol
-       eol
-       do-kw-pairs)))))
+       eol)))))
 
 (defun elisp-autofmt-with-emacs--extract-tabs-as-markers ()
   "Extract TAB characters as markers for soft indent (re-wrap as needed)."
@@ -483,20 +414,18 @@ EOL represents the line-ending for BEG."
 
       (elisp-autofmt-with-emacs--indent-region (point-min) (point-max) nil)
 
-      (dolist (do-kw-pairs (list nil))
-        (let ((last-state (cons 0 0)))
-          (goto-char (point-min))
-          (while (setq this-line-length (elisp-autofmt-with-emacs--next-long-line))
-            (unless (and (eq (car last-state) (point))
-                         (eq (cdr last-state) this-line-length))
-              (setcar last-state (point))
-              (setcdr last-state this-line-length)
-              (when (save-excursion
-                      (elisp-autofmt-with-emacs--wrap-long-line-at-point-by-splitting
-                       line-join-candidate-extra
-                       do-kw-pairs))
-                ;; Re-scan the lines in-case multiple wrapping is needed.
-                (forward-line -1))))))
+      (let ((last-state (cons 0 0)))
+        (goto-char (point-min))
+        (while (setq this-line-length (elisp-autofmt-with-emacs--next-long-line))
+          (unless (and (eq (car last-state) (point))
+                       (eq (cdr last-state) this-line-length))
+            (setcar last-state (point))
+            (setcdr last-state this-line-length)
+            (when (save-excursion
+                    (elisp-autofmt-with-emacs--wrap-long-line-at-point-by-splitting
+                     line-join-candidate-extra))
+              ;; Re-scan the lines in-case multiple wrapping is needed.
+              (forward-line -1)))))
 
       (let ((last-state (cons 0 0)))
         (goto-char (point-min))
