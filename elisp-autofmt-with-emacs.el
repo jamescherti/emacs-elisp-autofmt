@@ -11,6 +11,93 @@
 
 ;;; Code:
 
+
+;; ---------------------------------------------------------------------------
+;; Internal Syntax Table Utilities
+
+(defun elisp-autofmt-with-emacs--forward-sexp-with-limit (limit)
+  "Move forward one sibling S-expression, within limit."
+  (let ((pos-init (point)))
+    (condition-case err
+        (progn (forward-sexp) t)
+      (error nil))
+
+    (cond
+     ((< limit (point))
+      (goto-char pos-init)
+      nil)
+     ((eq pos-init (point))
+      nil)
+     (t
+      t))))
+
+(defun elisp-autofmt-with-emacs--backward-sexp-with-limit (limit)
+  "Move backward one sibling S-expression, within limit."
+  (let ((pos-init (point)))
+    (condition-case err
+        (progn (backward-sexp) t)
+      (error nil))
+
+    (cond
+     ((< (point) limit)
+      (goto-char pos-init)
+      nil)
+     ((eq pos-init (point))
+      nil)
+     (t
+      t))))
+
+(defun elisp-autofmt-with-emacs--is-comment-or-string (pt)
+  "Is string or comment."
+  (let ((state (syntax-ppss pt)))
+    (or
+     (nth 3 state)
+     (nth 4 state))))
+
+(defun elisp-autofmt-with-emacs--syntax-prev-bracket (pt)
+  "A version of `syntax-ppss' to match curly braces.
+PT is typically the `(point)'."
+  (let ((beg
+         (ignore-errors
+           (elt (syntax-ppss pt) 1))))
+    beg))
+
+(defun elisp-autofmt-with-emacs--syntax-find-end-from-beg (beg)
+  ;; Note that `end' may be nil for un-matched brackets.
+  ;; The caller must handle this case.
+  (let ((end
+         (ignore-errors
+           (scan-sexps beg 1))))
+    end))
+
+(defsubst elisp-autofmt-with-emacs--search-forward-open-sexp (end)
+  "Search forward syntax table for an opening bracket until END.
+This has the same behavior as `search-forward'."
+  (skip-syntax-forward "^(" (1- end))
+  (cond
+   ;; 4 is the code for opening brackets, see:
+   ;; https://www.gnu.org/software/emacs/manual/html_node/elisp/Syntax-Table-Internals.html
+   ((eq 4 (car (syntax-after (point))))
+    (forward-char 1)
+    t)
+   (t
+    nil)))
+
+(defun elisp-autofmt-with-emacs--search-forward-open-sexp-only-code (end)
+  "Search forward syntax table for an opening bracket until END.
+This has the same behavior as `search-forward'."
+  (skip-syntax-forward "^(" (1- end))
+  (cond
+   ;; 4 is the code for opening brackets, see:
+   ;; https://www.gnu.org/software/emacs/manual/html_node/elisp/Syntax-Table-Internals.html
+   ((eq 4 (car (syntax-after (point))))
+    (forward-char 1)
+    (or
+     (null (elisp-autofmt-with-emacs--is-comment-or-string (point)))
+     ;; Search again.
+     (elisp-autofmt-with-emacs--search-forward-open-sexp-only-code end))
+    (t nil))))
+
 ;; ---------------------------------------------------------------------------
 ;; Internal Functions
 
@@ -51,38 +138,6 @@ This runs without a progress reporter."
    (indent-region beg end column)))
 
 
-(defun elisp-autofmt-with-emacs--forward-sexp-with-limit (limit)
-  "Move forward one sibling S-expression, within limit."
-  (let ((pos-init (point)))
-    (condition-case err
-        (progn (forward-sexp) t)
-      (error nil))
-
-    (cond
-     ((< limit (point))
-      (goto-char pos-init)
-      nil)
-     ((eq pos-init (point))
-      nil)
-     (t
-      t))))
-
-(defun elisp-autofmt-with-emacs--backward-sexp-with-limit (limit)
-  "Move backward one sibling S-expression, within limit."
-  (let ((pos-init (point)))
-    (condition-case err
-        (progn (backward-sexp) t)
-      (error nil))
-
-    (cond
-     ((< (point) limit)
-      (goto-char pos-init)
-      nil)
-     ((eq pos-init (point))
-      nil)
-     (t
-      t))))
-
 (defun elisp-autofmt-with-emacs--next-long-line ()
   "Moves the point to the beginning of the next line exceeding `fill-column'."
   (let ((result nil)
@@ -99,29 +154,6 @@ This runs without a progress reporter."
            (t
             (setq result len))))))
     result))
-
-(defun elisp-autofmt-with-emacs--is-comment-or-string (pt)
-  "Is string or comment."
-  (let ((state (syntax-ppss pt)))
-    (or
-     (nth 3 state)
-     (nth 4 state))))
-
-(defun elisp-autofmt-with-emacs--syntax-prev-bracket (pt)
-  "A version of `syntax-ppss' to match curly braces.
-PT is typically the `(point)'."
-  (let ((beg
-         (ignore-errors
-           (elt (syntax-ppss pt) 1))))
-    beg))
-
-(defun elisp-autofmt-with-emacs--syntax-find-end-from-beg (beg)
-  ;; Note that `end' may be nil for un-matched brackets.
-  ;; The caller must handle this case.
-  (let ((end
-         (ignore-errors
-           (scan-sexps beg 1))))
-    end))
 
 
 (defun elisp-autofmt-with-emacs--indent-at-point (pt)
@@ -192,19 +224,6 @@ PT is typically the `(point)'."
                  end)
                 (setq changed t)))))))
     changed))
-
-(defsubst elisp-autofmt-with-emacs--search-forward-open-sexp (end)
-  "Search forward syntax table for an opening bracket until END.
-This has the same behavior as `search-forward'."
-  (skip-syntax-forward "^(" (1- end))
-  (cond
-   ;; 4 is the code for opening brackets, see:
-   ;; https://www.gnu.org/software/emacs/manual/html_node/elisp/Syntax-Table-Internals.html
-   ((eq 4 (car (syntax-after (point))))
-    (forward-char 1)
-    t)
-   (t
-    nil)))
 
 
 (defun elisp-autofmt-with-emacs--line-break-sexp-with-limit (limit)
@@ -293,7 +312,7 @@ EOL use the (line-end-position) which is maintained even when lines are split."
        (or
         bol-override
         bol))
-      (when (elisp-autofmt-with-emacs--search-forward-open-sexp eol)
+      (when (elisp-autofmt-with-emacs--search-forward-open-sexp-only-code eol)
         (unless (elisp-autofmt-with-emacs--is-comment-or-string (point))
           (let ((beg (point))
                 (end (elisp-autofmt-with-emacs--syntax-find-end-from-beg (1- (point)))))
@@ -400,7 +419,7 @@ EOL represents the line-ending for BEG."
         (let ((prev-line-width (- prev-eol prev-bol)))
           (< (+ prev-line-width line-content-length) fill-column))))))
 
-(defun elisp-autofmt-with-emacs-with-emacs--format-current-buffer ()
+(defun elisp-autofmt-with-emacs--format-current-buffer ()
   "Indent and wrap lines for the current buffer."
   (let ((line-join-candidate-markers (elisp-autofmt-with-emacs--extract-tabs-as-markers)))
     (let ((last-state (cons 0 0))
@@ -442,6 +461,18 @@ EOL represents the line-ending for BEG."
              (end
               (progn (skip-chars-forward "[:blank:]" eol) (point))))
 
+        ;; Check the line wrapped does NOT contain an S-expression that is it's self multi-line.
+        (when ((save-excursion
+                 (let ((is-multi-line nil))
+                   (when (elisp-autofmt-with-emacs--search-forward-open-sexp-only-code eol)
+                     (let
+                         ((sexpr-end
+                           (elisp-autofmt-with-emacs--syntax-find-end-from-beg (point))))
+                       (when sexpr-end
+                         (unless (<= sexpr-end eol)
+                           (setq is-multi-line t)))))
+                   is-multi-line))))
+
         (when (elisp-autofmt-with-emacs--would-wrapping-fit beg end eol)
           (let ((prev-eol (1- beg)))
             (delete-region prev-eol end)
@@ -451,6 +482,7 @@ EOL represents the line-ending for BEG."
 ;; ---------------------------------------------------------------------------
 ;; Main Function
 
+;;;###autoload
 (defun elisp-autofmt-with-emacs (buf)
   "Format BUF using settings from the current buffer."
   (let ((buf-dst (current-buffer))
@@ -465,7 +497,7 @@ EOL represents the line-ending for BEG."
       (setq-local indent-tabs-mode nil)
       (setq-local fill-column orig-fill-column)
 
-      (elisp-autofmt-with-emacs-with-emacs--format-current-buffer))))
+      (elisp-autofmt-with-emacs--format-current-buffer))))
 
 (provide 'elisp-autofmt-with-emacs)
 ;;; elisp-autofmt-with-emacs.el ends here
