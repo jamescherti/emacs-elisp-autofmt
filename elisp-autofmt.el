@@ -77,7 +77,7 @@ Otherwise you can set this to a user defined function."
 
 (defcustom elisp-autofmt-cache-directory
   (file-name-concat (locate-user-emacs-file ".cache" ".cache")
-                    "elisp-autofmt")
+	            "elisp-autofmt")
   "The directory to store cache data."
   :type 'string)
 
@@ -144,7 +144,7 @@ This is intended to be set from file or directory locals and is marked safe.")
                                '(lambda (fn-orig &rest args)
                                   (elisp-autofmt--with-suppressed-message
                                    (apply fn-orig
-                                          args)))
+	                                  args)))
                                ,@body))
 
 
@@ -204,14 +204,14 @@ Any `stderr' is output a message and is interpreted as failure."
             ;; don't consider it fatal.
             (when stderr-as-string
               (message "elisp-autofmt: error output\n%s"
-                       stderr-as-string))
+	               stderr-as-string))
 
             (let ((exit-code (process-exit-status proc)))
               (cond
                ((not (zerop exit-code))
                 (message "elisp-autofmt: Command %S failed with exit code %d!"
-                         command-with-args
-                         exit-code)
+	                 command-with-args
+	                 exit-code)
                 nil)
                (t
                 ;; Do nothing.
@@ -307,9 +307,7 @@ When INCLUDE-PRIVATE is nil, exclude functions with \"--\" in their names."
             (when sym-ty
               (let ((sym-name (symbol-name sym-id)))
                 ;; Ignore "--" separators as this is a convention for private names.
-                (when (or
-                       include-private
-                       (null (string-match-p "--" sym-name)))
+                (when (or include-private (null (string-match-p "--" sym-name)))
                   (elisp-autofmt--cache-api-insert-function-to-file
                    sym-name
                    sym-ty
@@ -372,19 +370,13 @@ When INCLUDE-PRIVATE is nil, exclude functions with \"--\" in their names."
               (elisp-autofmt--fn-defs-insert defs nil)))))
 
       ;; Remove trailing comma (tsk).
-      (delete-region
-       (max
-        block-beg
-        (- (point) 2))
-       (max
-        block-beg
-        (- (point) 1))))
+      (delete-region (max block-beg (- (point) 2)) (max block-beg (- (point) 1))))
 
     (insert "}\n") ;; "functions".
     (insert "}\n")
     (write-region nil nil filepath
-                  nil
-                  0)))
+	          nil
+	          0)))
 
 (defun elisp-autofmt--cache-api-generate-for-package (filepath package-id skip-require)
   "Generate API cache for PACKAGE-ID at FILEPATH.
@@ -402,7 +394,7 @@ When SKIP-REQUIRE is non-nil, the package is not required."
             t)
            (t
             (message "Unable to load %s"
-                     package-id)
+	             package-id)
             nil))
 
       ;; Ensure the cache is newer than it's source.
@@ -414,18 +406,12 @@ When SKIP-REQUIRE is non-nil, the package is not required."
           (let ((defs (file-loadhist-lookup package-id)))
             (elisp-autofmt--fn-defs-insert defs t)
             ;; Remove trailing comma (tsk).
-            (delete-region
-             (max
-              block-beg
-              (- (point) 2))
-             (max
-              block-beg
-              (- (point) 1))))
+            (delete-region (max block-beg (- (point) 2)) (max block-beg (- (point) 1))))
           (insert "}\n") ;; "functions".
           (insert "}\n")
           (write-region nil nil filepath
-                        nil
-                        0))))))
+	                nil
+	                0))))))
 
 (defun elisp-autofmt--gen-builtin-defs ()
   "Generate builtin definitions.
@@ -458,11 +444,11 @@ Call an external Emacs when USE-EXTERNAL-EMACS is non-nil."
          (filename-cache-name-only (elisp-autofmt--cache-api-encode-name filename))
          (filename-cache-name-full
           (file-name-concat elisp-autofmt-cache-directory
-                            filename-cache-name-only)))
+	                    filename-cache-name-only)))
     (when (or
            (not (file-exists-p filename-cache-name-full))
            (elisp-autofmt--cache-api-file-is-older filename-cache-name-full
-                                                   filename))
+	                                           filename))
 
       (cond
        (use-external-emacs
@@ -498,19 +484,19 @@ When SKIP-REQUIRE is set, don't require the package."
             t)
            (t
             (message "Unable to load %s"
-                     package-id)
+	             package-id)
             nil))
       (let* ((filename (find-library-name package-id))
              (filename-cache-name-only (elisp-autofmt--cache-api-encode-name filename))
              (filename-cache-name-full
               (file-name-concat elisp-autofmt-cache-directory
-                                filename-cache-name-only)))
+	                        filename-cache-name-only)))
 
         ;; Ensure the cache is newer than it's source.
         (when (or
                (not (file-exists-p filename-cache-name-full))
                (elisp-autofmt--cache-api-file-is-older filename-cache-name-full
-                                                       filename))
+	                                               filename))
           (elisp-autofmt--cache-api-generate-for-package
            filename-cache-name-full
            package-id
@@ -522,19 +508,20 @@ When SKIP-REQUIRE is set, don't require the package."
   (let* ((filename-cache-name-only (elisp-autofmt--cache-api-encode-name-external filepath))
          (filename-cache-name-full
           (file-name-concat elisp-autofmt-cache-directory
-                            filename-cache-name-only)))
+	                    filename-cache-name-only)))
 
     (when (or
            (not (file-exists-p filename-cache-name-full))
            (elisp-autofmt--cache-api-file-is-older filename-cache-name-full
-                                                   filepath))
+	                                           filepath))
 
       (elisp-autofmt--call-checked
        (list
-        (or
-         elisp-autofmt-python-bin
-         "python3")
-        elisp-autofmt--bin "--gen-defs" filepath (expand-file-name filename-cache-name-full))))))
+        (or elisp-autofmt-python-bin "python3")
+        elisp-autofmt--bin
+        "--gen-defs"
+        filepath
+        (expand-file-name filename-cache-name-full))))))
 
 (defun elisp-autofmt--cache-api-cache-update (buffer-directory)
   "Ensure packages are up to date for `current-buffer' in BUFFER-DIRECTORY."
@@ -561,7 +548,7 @@ When SKIP-REQUIRE is set, don't require the package."
             (push (elisp-autofmt--cache-api-ensure-cache-for-package package-id t) cache-files))
            (t ;; Unlikely, just helpful hint to users.
             (message "elisp-autofmt: skipping non-string feature reference %S"
-                     package-id)))))
+	             package-id)))))
 
       ;; Ensure external definitions.
       (when package-list-paths
@@ -569,7 +556,7 @@ When SKIP-REQUIRE is set, don't require the package."
           (let ((var (pop package-list-paths)))
             (let ((filename
                    (file-name-concat buffer-directory
-                                     (substring var 1))))
+	                             (substring var 1))))
               (push
                (elisp-autofmt--cache-api-ensure-cache-for-filepath filename)
                cache-files))))))
@@ -591,7 +578,7 @@ When SKIP-REQUIRE is set, don't require the package."
 
     (cond
      ((< limit
-         (point))
+	 (point))
       (goto-char pos-init)
       nil)
      ((eq pos-init (point))
@@ -610,7 +597,7 @@ When SKIP-REQUIRE is set, don't require the package."
 
     (cond
      ((< (point)
-         limit)
+	 limit)
       (goto-char pos-init)
       nil)
      ((eq pos-init (point))
@@ -628,9 +615,7 @@ Useful for fast operation, especially for automated conversion or tests."
     (cond
      ((and
        (eq t buffer-undo-list)
-       (or
-        is-beg
-        is-end))
+       (or is-beg is-end))
       ;; No undo, use a simple method instead of `replace-buffer-contents',
       ;; which has no benefit unless undo is in use.
       (erase-buffer)
@@ -656,7 +641,7 @@ Useful for fast operation, especially for automated conversion or tests."
         (let ((len (- eol (point))))
           (cond
            ((< len
-               fc)
+	       fc)
             (goto-char (1+ eol)))
            (t
             (setq result len))))))
@@ -665,9 +650,7 @@ Useful for fast operation, especially for automated conversion or tests."
 (defun elisp-autofmt--is-comment-or-string (pt)
   "Is string or comment."
   (let ((state (syntax-ppss pt)))
-    (or
-     (nth 3 state)
-     (nth 4 state))))
+    (or (nth 3 state) (nth 4 state))))
 
 (defun elisp-autofmt--syntax-prev-bracket (pt)
   "A version of `syntax-ppss' to match curly braces.
@@ -742,7 +725,7 @@ This has the same behavior as `search-forward'."
                   ;; arguments for 3 or more indentation levels.
                   ;;
                   (when (< 2
-                           (- ident-curr ident-next))
+	                   (- ident-curr ident-next))
                     (let ((end (elisp-autofmt--syntax-find-end-from-beg beg)))
                       (save-excursion
                         (goto-char (1+ beg))
@@ -753,7 +736,7 @@ This has the same behavior as `search-forward'."
                           ;; on the same line after the first item
                           ;; (typically a function call).
                           (when (< (point)
-                                   eol)
+	                           eol)
                             (setq block-to-de-indent (cons (point) (cons beg end))))))))
                   (setq pt-prev beg)
                   (setq ident-curr ident-next)
@@ -776,10 +759,10 @@ This has the same behavior as `search-forward'."
     ;; The moons are aligned, we can break the line into small parts.
     (while (and
             (< (point)
-               limit)
+	       limit)
             (elisp-autofmt-forward-sexp-with-limit limit))
       (when (< (point)
-               limit)
+	       limit)
         ;; Only break if this is not the last argument.
         (when (eq ?\s (char-after (point)))
           (insert "\n"))
@@ -794,16 +777,13 @@ This has the same behavior as `search-forward'."
         (let ((end (elisp-autofmt--syntax-find-end-from-beg beg)))
           (when end
             ;; Clamp the limit.
-            (setq limit
-                  (min
-                   end
-                   limit))
+            (setq limit (min end limit))
             (goto-char limit)
             (when (elisp-autofmt-backward-sexp-with-limit beg-limit)
               (let ((pt-prev (point))
                     (is-kw-prev nil))
                 (while (< beg-limit
-                          (point))
+	                  (point))
                   (let ((is-kw (eq ?: (char-after (point)))))
                     (when (and
                            is-kw
@@ -833,10 +813,7 @@ This has the same behavior as `search-forward'."
     ;; FIXME: this line may be a comment or a string.
     (let ((changed nil)
           (s-expr-is-on-line nil))
-      (goto-char
-       (or
-        bol-override
-        bol))
+      (goto-char (or bol-override bol))
       (when (elisp-autofmt--search-forward-open-sexp eol)
         (unless (elisp-autofmt--is-comment-or-string (point))
           (let ((beg (point))
@@ -847,10 +824,7 @@ This has the same behavior as `search-forward'."
 
               ;; Trim the EOL by the end.
               ;; FIXME: there may be a comment at the end of the line.
-              (setq eol
-                    (min
-                     eol
-                     (1- end)))
+              (setq eol (min eol (1- end)))
 
               (let
                   ((ofs
@@ -869,7 +843,7 @@ This has the same behavior as `search-forward'."
                s-expr-is-on-line
                (null changed)
                (< bol-override
-                  eol))
+	          eol))
           (setq
            changed
            (elisp-autofmt--wrap-long-line-at-point-by-splitting-impl
@@ -908,6 +882,34 @@ This has the same behavior as `search-forward'."
      (t
       (elisp-autofmt--wrap-long-line-at-point-by-splitting-impl nil bol eol do-kw-pairs)))))
 
+(defun xx--extract-tabs-as-markers ()
+  (goto-char (point-max))
+  (let ((result (list)))
+    (let ((positions (list)))
+      (while (search-backward "\t"
+	                      nil
+	                      t)
+        (let ((pt (match-beginning 0)))
+          (unless (elisp-autofmt--is-comment-or-string pt)
+            (push positions pt)
+            (message "%S"
+	             (point)))))
+      (when positions
+        (let ((ofs 0))
+          (while positions
+            (let ((pos (pop positions)))
+              (setq ofs (1+ ofs))
+              (let ((pt-x (- pt ofs)))
+                (push (set-marker (make-marker) pt-x) result)
+                (delete-region (1- pt-x)  pt-x)
+                ))
+            )
+          )
+        ()
+        )
+      )
+    result))
+
 (defun elisp-autofmt--replace-buffer-contents-with-indent-and-line-wrap (buf)
   (let ((buf-dst (current-buffer)))
     (with-current-buffer buf
@@ -918,25 +920,27 @@ This has the same behavior as `search-forward'."
       (setq indent-tabs-mode nil)
       (setq fill-column 99)
 
-      (when nil
-        (elisp-autofmt-indent-region (point-min) (point-max) nil)
+      (let ((markers (xx--extract-tabs-as-markers)))
+        ;; (printf "MARKERS: %S\n" markers)
+        (when nil
+          (elisp-autofmt-indent-region (point-min) (point-max) nil)
 
-        (goto-char (point-min))
-        (while (elisp-autofmt--next-long-line fill-column)
-          (when (save-excursion
-                  (elisp-autofmt--wrap-long-line-at-point-by-parent))
-            ;; TODO: forward-line may fail in rare cases.
-            (forward-line -1)))
-
-        (dolist (do-kw-pairs (list t nil))
           (goto-char (point-min))
           (while (elisp-autofmt--next-long-line fill-column)
             (when (save-excursion
-                    (elisp-autofmt--wrap-long-line-at-point-by-splitting do-kw-pairs))
-              ;; Re-scan the lines in-case multiple wrapping is needed.
-
+                    (elisp-autofmt--wrap-long-line-at-point-by-parent))
               ;; TODO: forward-line may fail in rare cases.
-              (forward-line -1)))))))
+              (forward-line -1)))
+
+          (dolist (do-kw-pairs (list t nil))
+            (goto-char (point-min))
+            (while (elisp-autofmt--next-long-line fill-column)
+              (when (save-excursion
+                      (elisp-autofmt--wrap-long-line-at-point-by-splitting do-kw-pairs))
+                ;; Re-scan the lines in-case multiple wrapping is needed.
+
+                ;; TODO: forward-line may fail in rare cases.
+                (forward-line -1))))))))
   (elisp-autofmt--replace-buffer-contents-with-fastpath buf))
 
 (defun elisp-autofmt--region-impl (stdout-buffer stderr-buffer &optional assume-file-name)
@@ -977,10 +981,7 @@ Optional argument ASSUME-FILE-NAME overrides the file name used for this buffer.
          (command-with-args
           (append
            (list
-            (or
-             elisp-autofmt-python-bin
-             "python3")
-            elisp-autofmt--bin
+            (or elisp-autofmt-python-bin "python3") elisp-autofmt--bin
             ;; No messages.
             "--quiet"
             ;; Don't use the file, use the stdin instead.
@@ -989,17 +990,15 @@ Optional argument ASSUME-FILE-NAME overrides the file name used for this buffer.
             "--stdout"
             ;; Follow the 'fill-column' setting.
             (format "--fmt-fill-column=%d"
-                    fill-column)
+	            fill-column)
             (format "--fmt-empty-lines=%d"
-                    elisp-autofmt-empty-line-max)
+	            elisp-autofmt-empty-line-max)
             ;; Not 0 or 1.
             "--exit-code=2")
 
            ;; Optionally read in definitions.
            (cond
-            ((or
-              elisp-autofmt-use-function-defs
-              elisp-autofmt-use-default-override-defs)
+            ((or elisp-autofmt-use-function-defs elisp-autofmt-use-default-override-defs)
              (list
               (concat
                "--fmt-defs-dir="
@@ -1058,23 +1057,20 @@ Optional argument ASSUME-FILE-NAME overrides the file name used for this buffer.
 
       (let ((exit-code (process-exit-status proc)))
         (cond
-         ((or
-           (not (eq exit-code 2))
-           stderr-as-string
-           pipe-err-as-string)
+         ((or (not (eq exit-code 2)) stderr-as-string pipe-err-as-string)
           (when pipe-err-as-string
             (message "elisp-autofmt: error code %d, sending input (%s)"
-                     exit-code
-                     pipe-err-as-string))
+	             exit-code
+	             pipe-err-as-string))
           (when stderr-as-string
             (message "elisp-autofmt: error code %d, output\n%s"
-                     exit-code
-                     stderr-as-string))
+	             exit-code
+	             stderr-as-string))
 
           (when elisp-autofmt-extra-debug-info
             (message "elisp-autofmt: Command %S failed with exit code %d!"
-                     command-with-args
-                     exit-code))
+	             command-with-args
+	             exit-code))
           nil)
          (t
           (cond
@@ -1114,8 +1110,8 @@ Optional argument ASSUME-FILE-NAME overrides the file name used for this buffer.
   "Setup an auto-format save hook for this buffer."
   ;; Buffer local hook.
   (add-hook 'before-save-hook #'elisp-autofmt--buffer-format-for-save-hook
-            nil
-            t))
+	    nil
+	    t))
 
 (defun elisp-autofmt--disable ()
   "Disable the hooks associated with `elisp-autofmt-mode'."

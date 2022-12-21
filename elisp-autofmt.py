@@ -195,7 +195,7 @@ def apply_relaxed_wrap_when_multiple_args_any(node_parent: NdSexp, do_custom_wra
 def tag_soft_wrap(node_parent: NdSexp, nl: List[bool]):
     for i, node in enumerate(node_parent.nodes_only_code):
         if nl[i] is False and node.force_newline is True:
-            node.force_newline_is_soft = True
+            node.force_newline_is_soft |= True
 
 
 def parse_local_defs(defs: Defs, node_parent: NdSexp) -> None:
@@ -375,7 +375,9 @@ def apply_rules(defs: Defs, node_parent: NdSexp, do_custom_wrap: bool) -> None:
                         # emacs it's self would have difficulty in calculating.
                         # It can always merge the lines if they fit.
                         if not do_custom_wrap:
-                            if symbol_type in {'macro', 'special'}:
+                            if symbol_type == 'macro':
+                                apply_relaxed_wrap_when_multiple_args_any(node_parent, do_custom_wrap)
+                            elif symbol_type == 'special':
                                 nl = [node.force_newline for node in node_parent.nodes_only_code]
                                 apply_relaxed_wrap_when_multiple_args_any(node_parent, do_custom_wrap)
                                 tag_soft_wrap(node_parent, nl)
@@ -1165,7 +1167,7 @@ class NdSexp(Node):
             line = ctx.line
 
             if is_soft_wrap:
-                if ctx.cfg.do_custom_wrap:
+                if not ctx.cfg.do_custom_wrap:
                     write_fn('\t')
 
             node.fmt(ctx, write_fn, level_next, test=test)
