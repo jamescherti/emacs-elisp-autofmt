@@ -763,7 +763,11 @@ This has the same behavior as `search-forward'."
               (pcase-let ((`(,pt . (,beg . ,end)) block-to-de-indent))
                 (goto-char pt)
                 (insert "\n")
-                (elisp-autofmt-indent-region beg (1+ end))
+                (elisp-autofmt-indent-region
+                 (save-excursion
+                   (goto-char beg)
+                   (line-beginning-position))
+                 end)
                 (setq changed t)))))))
     changed))
 
