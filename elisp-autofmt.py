@@ -1800,7 +1800,7 @@ def main_no_except() -> None:
         )
     else:
         defs = Defs(fn_arity={}, is_complete=False)
-    assert args.fmt_fill_column != 0
+
     cfg = FormatConfig(
         use_trailing_parens=args.fmt_use_trailing_parens,
         fill_column=args.fmt_fill_column,
@@ -1808,8 +1808,6 @@ def main_no_except() -> None:
         empty_lines=args.fmt_empty_lines,
         defs=defs,
     )
-
-    assert cfg.do_custom_wrap
 
     for filepath in (args.files or ['']):
         # Use the `stderr` to avoid conflicting with `stdout` when it's set.
