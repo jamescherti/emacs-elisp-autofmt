@@ -126,41 +126,36 @@ This is intended to be set from file or directory locals and is marked safe.")
 
 (defmacro elisp-autofmt--with-advice (fn-orig where fn-advice &rest body)
   "Execute BODY with advice added WHERE using FN-ADVICE temporarily added to FN-ORIG."
-  `
-  (let ((fn-advice-var ,fn-advice))
-    (unwind-protect (progn
-                      (advice-add ,fn-orig ,where fn-advice-var)
-                      ,@body)
-      (advice-remove ,fn-orig fn-advice-var))))
+  `(let ((fn-advice-var ,fn-advice))
+     (unwind-protect (progn
+                       (advice-add ,fn-orig ,where fn-advice-var)
+                       ,@body)
+       (advice-remove ,fn-orig fn-advice-var))))
 
 (defmacro elisp-autofmt--with-suppressed-message (&rest body)
   "[internal] Run BODY with the message function disabled entirely."
-  `
-  (elisp-autofmt--with-advice 'message :override '(lambda (&rest args) nil)
-                              ,@body))
+  `(elisp-autofmt--with-advice 'message :override '(lambda (&rest args) nil)
+                               ,@body))
 
 
 (defmacro elisp-autofmt--with-suppressed-message-advice (function-sym &rest body)
   "[internal] Advise FUNCTION-SYM to run BODY with `message' disabled."
-  `
-  (elisp-autofmt--with-advice ,function-sym :around
-                              '
-                              (lambda (fn-orig &rest args)
-                                (elisp-autofmt--with-suppressed-message
-                                 (apply fn-orig
-                                        args)))
-                              ,@body))
+  `(elisp-autofmt--with-advice ,function-sym :around
+                               '(lambda (fn-orig &rest args)
+                                  (elisp-autofmt--with-suppressed-message
+                                   (apply fn-orig
+                                          args)))
+                               ,@body))
 
 
 (defmacro elisp-autofmt--without-progress-reporter (&rest body)
   "[internal] Run BODY with the progress reporter with `message' disabled."
-  `
-  (elisp-autofmt--with-suppressed-message-advice
-   'make-progress-reporter
-   (elisp-autofmt--with-suppressed-message-advice
-    'progress-reporter-update
-    (elisp-autofmt--with-suppressed-message-advice 'progress-reporter-done
-                                                   ,@body))))
+  `(elisp-autofmt--with-suppressed-message-advice
+    'make-progress-reporter
+    (elisp-autofmt--with-suppressed-message-advice
+     'progress-reporter-update
+     (elisp-autofmt--with-suppressed-message-advice 'progress-reporter-done
+                                                    ,@body))))
 
 (defun elisp-autofmt-indent-region (beg end &optional column)
   ;; (message "| %d %d"

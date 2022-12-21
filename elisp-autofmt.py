@@ -1064,21 +1064,21 @@ class NdSexp(Node):
             if self.prefix:
                 write_fn(self.prefix)
 
-                # A single `#` is used for advanced macros,
-                # we can't put a new-line after them.
-                if (not is_hash_prefix_special_case(self.prefix)) and self.is_multiline():
-                    write_fn('\n')
+                if ctx.cfg.do_custom_wrap:
+                    # A single `#` is used for advanced macros,
+                    # we can't put a new-line after them.
+                    if (not is_hash_prefix_special_case(self.prefix)) and self.is_multiline():
+                        write_fn('\n')
 
-                    if TRACE_NEWLINES:
-                        if self.force_newline:
-                            if not test:
-                                write_fn(' $' + self._force_newline_tracepoint)  # type: ignore
+                        if TRACE_NEWLINES:
+                            if self.force_newline:
+                                if not test:
+                                    write_fn(' $' + self._force_newline_tracepoint)  # type: ignore
 
-                    ctx.line += 1
-                    ctx.is_newline = True
-                    if ctx.cfg.do_custom_wrap:
+                        ctx.line += 1
+                        ctx.is_newline = True
                         write_fn('  ' * level)
-                    ctx.is_newline = False
+                        ctx.is_newline = False
 
             write_fn(self.brackets[0])
             ctx.is_newline = False
