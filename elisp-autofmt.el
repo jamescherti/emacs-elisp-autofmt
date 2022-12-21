@@ -580,7 +580,7 @@ When SKIP-REQUIRE is set, don't require the package."
 ;; ---------------------------------------------------------------------------
 ;; Internal Functions
 
-(defun xx-forward-sexp-with-limit (limit)
+(defun elisp-autofmt-forward-sexp-with-limit (limit)
   "Move forward one sibling S-expression, within limit."
   (let ((pos-init (point)))
     (condition-case err
@@ -599,7 +599,7 @@ When SKIP-REQUIRE is set, don't require the package."
      (t
       t))))
 
-(defun xx-backward-sexp-with-limit (limit)
+(defun elisp-autofmt-backward-sexp-with-limit (limit)
   "Move backward one sibling S-expression, within limit."
   (let ((pos-init (point)))
     (condition-case err
@@ -777,7 +777,7 @@ This has the same behavior as `search-forward'."
     (while (and
             (< (point)
                limit)
-            (xx-forward-sexp-with-limit limit))
+            (elisp-autofmt-forward-sexp-with-limit limit))
       (when (< (point)
                limit)
         ;; Only break if this is not the last argument.
@@ -799,7 +799,7 @@ This has the same behavior as `search-forward'."
                    end
                    limit))
             (goto-char limit)
-            (when (xx-backward-sexp-with-limit beg-limit)
+            (when (elisp-autofmt-backward-sexp-with-limit beg-limit)
               (let ((pt-prev (point))
                     (is-kw-prev nil))
                 (while (< beg-limit
@@ -812,7 +812,7 @@ This has the same behavior as `search-forward'."
                       (setq ofs (1+ ofs))
                       (goto-char (1- (point))))
 
-                    (unless (xx-backward-sexp-with-limit beg-limit)
+                    (unless (elisp-autofmt-backward-sexp-with-limit beg-limit)
                       (goto-char beg-limit))
                     (setq pt-prev (point))
                     (setq is-kw-prev is-kw))))
@@ -900,7 +900,7 @@ This has the same behavior as `search-forward'."
         ;; (let ((is-prop (eq ?: (char-after (point))))
         ;;       (is-prop-prev nil))
         ;;   (while (and
-        ;;           (xx-forward-sexp-with-limit eol)
+        ;;           (elisp-autofmt-forward-sexp-with-limit eol)
         ;;           (or
         ;;            (null pt-prev)
         ;;            (< pt-prev
