@@ -1048,8 +1048,8 @@ class NdSexp(Node):
                         #         node_prev_prev.data.startswith(':')
                         # ):
                         node.force_newline = True
-                    if ctx.cfg.do_custom_wrap:
-                        self.force_newline = True
+                        if ctx.cfg.do_custom_wrap:
+                            self.force_newline = True
 
                 # node_prev = node
 
@@ -1145,7 +1145,7 @@ class NdSexp(Node):
                         if node.force_newline:
                             if not test:
                                 write_fn(' $' + node._force_newline_tracepoint)  # type: ignore
-                    if not ctx.cfg.fill_column:
+                    if ctx.cfg.do_custom_wrap:
                         write_fn('  ' * level_next)
                     ctx.is_newline = False
                 else:
@@ -1800,15 +1800,16 @@ def main_no_except() -> None:
         )
     else:
         defs = Defs(fn_arity={}, is_complete=False)
-
+    assert args.fmt_fill_column != 0
     cfg = FormatConfig(
         use_trailing_parens=args.fmt_use_trailing_parens,
         fill_column=args.fmt_fill_column,
-        # do_custom_wrap=args.fmt_fill_column == -1,
-        do_custom_wrap=False,
+        do_custom_wrap=args.fmt_fill_column != 0,
         empty_lines=args.fmt_empty_lines,
         defs=defs,
     )
+
+    assert cfg.do_custom_wrap
 
     for filepath in (args.files or ['']):
         # Use the `stderr` to avoid conflicting with `stdout` when it's set.
