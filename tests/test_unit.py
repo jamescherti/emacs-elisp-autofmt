@@ -47,6 +47,7 @@ def emacs_elisp_autofmt_str_as_str(
                 "(progn"
                 # The extension is `.data`, so the mode needs to be activated.
                 "(setq buffer-undo-list t)"
+                "(setq elisp-autofmt-use-emacs-code-style nil)"
                 "(setq-local fill-column " + str(fill_column) + ")"
                 "(elisp-autofmt-buffer)"
                 "(write-region nil nil (buffer-file-name) nil 0))"

@@ -28,7 +28,7 @@
   "Configure emacs-lisp auto-formatting behavior."
   :group 'tools)
 
-(defcustom elisp-autofmt-use-emacs-code-style t
+(defcustom elisp-autofmt-use-emacs-code-style nil
   "When non nil, generate function definitions for the auto-formatter to use."
   :type 'boolean)
 
