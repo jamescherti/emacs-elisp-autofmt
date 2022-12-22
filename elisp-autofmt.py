@@ -339,12 +339,27 @@ def apply_rules(defs: Defs, node_parent: NdSexp, do_custom_wrap: bool) -> None:
                     'iter-defun',
             }:
                 node_parent.hints = {'break_point': 'overflow'}
-                if len(node_parent.nodes_only_code) >= 4:
-                    node_parent.index_wrap_hint = 3
+                node_parent.index_wrap_hint = 1
+
+                if len(node_parent.nodes_only_code) >= 2:
+                    node_parent.index_wrap_hint = 2
+                    node_parent.wrap_all_or_nothing_hint = True
+                    if not do_custom_wrap:
+                        nl = [node.force_newline for node in node_parent.nodes_only_code]
+
                     if isinstance(node_parent.nodes_only_code[3], NdString):
                         apply_relaxed_wrap(node_parent, do_custom_wrap)
                     else:
                         apply_relaxed_wrap_when_multiple_args(node_parent, do_custom_wrap)
+
+                    if not do_custom_wrap:
+                        tag_soft_wrap(node_parent, nl)
+                        if len(node_parent.nodes_only_code) >= 3:
+                            # Always attempt to wrap back the argument list.
+                            node_parent.nodes_only_code[2].force_newline = True
+                            node_parent.nodes_only_code[2].force_newline_is_soft = True
+                        del nl
+
             elif node.data in {
                     'fset',
                     'setf',

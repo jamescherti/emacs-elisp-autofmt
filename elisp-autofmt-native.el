@@ -20,7 +20,7 @@
 ;; Internal Development Utilities
 
 ;; Use during development only.
-(defconst elisp-autofmt-native--paranoid-sanity-checks t)
+(defconst elisp-autofmt-native--paranoid-sanity-checks nil)
 
 (when elisp-autofmt-native--paranoid-sanity-checks
   (defun elisp-autofmt-native--printf (&rest args)
