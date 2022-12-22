@@ -51,6 +51,7 @@ def emacs_elisp_autofmt_file_as_str(
             # The extension is `.data`, so the mode needs to be activated.
             "(setq buffer-undo-list t)"
             "(setq-local fill-column " + str(fill_column) + ")"
+            "(setq fill-column 99)"
             "(elisp-autofmt-buffer)"
             "(princ (buffer-substring-no-properties (point-min) (point-max)))"
             ")"
