@@ -20,7 +20,7 @@
 ;; Internal Development Utilities
 
 ;; Use during development only.
-(defconst elisp-autofmt-native--paranoid-sanity-checks t)
+(defconst elisp-autofmt-native--paranoid-sanity-checks nil)
 
 (when elisp-autofmt-native--paranoid-sanity-checks
   (defun printf (&rest args)
@@ -272,8 +272,33 @@ MAYBE-JOIN collects lines that may be joined."
       (when (< (point) limit)
         (when (eq ?\s (char-after (point)))
           (insert "\n")
-          (when (eq ?: (char-after pt-prev-sym-beg))
-            (elisp-autofmt-native--cons-push-item (set-marker (make-marker) (point)) maybe-join)))
+          (cond
+           ((eq ?: (char-after pt-prev-sym-beg))
+            (elisp-autofmt-native--cons-push-item (set-marker (make-marker) (point)) maybe-join))
+           (t
+            ;; If this is the beginning of a multi-line S-expression.
+            ;; Make it a candidate for merging back.
+            ;; Why is this important... consider this case:
+            ;;
+            ;; This:
+            ;;    (let ((foo (function-name (with arguments))))
+            ;;
+            ;; Will first wrap the outer most, then the inner most.
+            ;;
+            ;;    (let
+            ;;       ((foo (function-name
+            ;;               (with arguments))))
+            ;;
+            ;; Where the new line looks strange, so - add the point after the multi-line
+            ;; S-expression as a candidate to wrap back,
+            ;; if the values within it end up being wrapped too.
+            (when (eq ?\( (char-after (1+ (point))))
+              (let ((sexpr-end (elisp-autofmt-native--syntax-find-end-from-beg (1+ (point)))))
+                (when sexpr-end
+                  (when (< limit sexpr-end)
+                    (elisp-autofmt-native--cons-push-item
+                     (set-marker (make-marker) (point))
+                     maybe-join))))))))
         (setq pt-prev-sym-beg (1+ (point)))
         (setq ofs (1+ ofs))))
     ofs))
@@ -374,16 +399,64 @@ MAYBE-JOIN collects lines that may be joined."
                 (setq ofs (1+ ofs))))))))
     result))
 
-(defun elisp-autofmt-native--would-wrapping-fit (beg end eol)
+(defun
+    elisp-autofmt-native--fits-in-multi-line-bounds
+    (multi-line-block-bounds current-indent fill-column-clamped)
+  "XX."
+  (save-excursion
+    (goto-char (car multi-line-block-bounds))
+    (when elisp-autofmt-native--paranoid-sanity-checks
+      (unless (eq (point) (line-beginning-position))
+        (error "Was not at line beginning!")))
+
+    (let ((fits t))
+      (while (and fits
+                  (< (point) (cdr multi-line-block-bounds)))
+        (let* ((eol (line-end-position))
+               (len (- eol (point))))
+
+          (when elisp-autofmt-native--paranoid-sanity-checks
+            ;; Ensure (bol + indent) is white space.
+            )
+
+          (cond
+           ((< fill-column-clamped (- len current-indent))
+            (setq fits nil))
+           (t ;; Next line.
+            (goto-char (1+ eol))))))
+      fits)))
+
+(defun elisp-autofmt-native--would-wrapping-fit (beg end eol multi-line-block-bounds)
   "Return non-nil if the line from BEG can be wrapped.
 END represents the first non white-space character.
 EOL represents the line-ending for BEG."
-  (let ((line-content-length (1+ (- eol end))))
+  (let ((line-content-length (- eol end))
+        (fits nil))
     (let ((prev-eol (1- beg)))
       (goto-char prev-eol)
       (let ((prev-bol (line-beginning-position)))
-        (let ((prev-line-width (- prev-eol prev-bol)))
-          (< (+ prev-line-width line-content-length) fill-column))))))
+        ;; Add one because there will be a space between this and the joining line.
+        (let ((prev-line-width (1+ (- prev-eol prev-bol))))
+          ;; It's not impossible the line is too long,
+          ;; in this case always fail fail early.
+          (when (< prev-line-width fill-column)
+            (when (< (+ prev-line-width line-content-length) fill-column)
+              (setq fits
+                    (cond
+                     (multi-line-block-bounds
+                      (let ((current-indent (- end beg))
+                            (fill-column-clamped (- fill-column prev-line-width))
+                            ;; Start on the next line, this has already been accounted for.
+                            (range (cons (1+ eol) (cdr multi-line-block-bounds))))
+
+                        (elisp-autofmt-native--fits-in-multi-line-bounds
+                         range
+                         current-indent
+                         fill-column-clamped)))
+                     ;; No additional multi-line checks needed.
+                     (t
+                      t))))))))
+    fits))
 
 (defun elisp-autofmt-native--format-current-buffer ()
   "Indent and wrap lines for the current buffer."
@@ -450,16 +523,7 @@ EOL represents the line-ending for BEG."
         (unless (save-excursion
                   (goto-char end)
                   (let ((is-multi-line nil))
-                    ;; Needed for the search to work.
-                    (when (elisp-autofmt-native--search-forward-open-sexp-only-code eol)
-                      (let
-                          ((sexpr-end
-                            (elisp-autofmt-native--syntax-find-end-from-beg (1- (point)))))
-                        (when sexpr-end
-                          (when (<= eol sexpr-end)
-                            (setq is-multi-line t)))))
-
-                    ;; Check the previous line id  not the tail of a multi-line block.
+                    ;; Check the previous line is not the tail of a multi-line block.
                     (unless is-multi-line
                       (goto-char beg)
                       (forward-line -1)
@@ -475,16 +539,32 @@ EOL represents the line-ending for BEG."
                                   (setq is-multi-line t))))))))
                     is-multi-line))
 
-          (when (elisp-autofmt-native--would-wrapping-fit beg end eol)
-            (let ((prev-eol (1- beg)))
-              (when elisp-autofmt-native--paranoid-sanity-checks
-                (let ((str (buffer-substring-no-properties prev-eol end)))
-                  (unless (string-empty-p (string-trim-right str))
-                    (elisp-autofmt-native--printf "\n%s\n" str)
-                    (error "Attempted to join lines but removed non-white-space characters!"))))
-              (delete-region prev-eol end)
-              (goto-char prev-eol)
-              (insert " "))))))))
+          (let ((multi-line-block-bounds nil))
+            (save-excursion
+              (goto-char end)
+              ;; Needed for the search to work.
+              (when (elisp-autofmt-native--search-forward-open-sexp-only-code eol)
+                (let ((sexpr-end (elisp-autofmt-native--syntax-find-end-from-beg (1- (point)))))
+                  (when sexpr-end
+                    (when (<= eol sexpr-end)
+                      (setq multi-line-block-bounds (cons (1- (point)) sexpr-end)))))))
+
+            (when (elisp-autofmt-native--would-wrapping-fit beg end eol multi-line-block-bounds)
+              (let ((prev-eol (1- beg)))
+                (when elisp-autofmt-native--paranoid-sanity-checks
+                  (let ((str (buffer-substring-no-properties prev-eol end)))
+                    (unless (string-empty-p (string-trim-right str))
+                      (elisp-autofmt-native--printf "\n%s\n" str)
+                      (error "Attempted to join lines but removed non-white-space characters!"))))
+                (delete-region prev-eol end)
+                (goto-char prev-eol)
+                (insert " ")
+
+                (when multi-line-block-bounds
+                  (let ((ofs (- end prev-eol)))
+                    (elisp-autofmt-native--indent-region
+                     (line-beginning-position) ;; Could also indent at next line.
+                     (1+ (- (cdr multi-line-block-bounds) ofs)))))))))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Main Function
