@@ -179,7 +179,8 @@ Notes:
       (spell-fu-get-ispell-dictionary
         (or ispell-local-dictionary ispell-dictionary "default")))
     (when
-      (and ispell-personal-dictionary
+      (and
+        ispell-personal-dictionary
         (file-exists-p ispell-personal-dictionary))
       (list
         (spell-fu-get-personal-dictionary
@@ -215,7 +216,8 @@ Notes:
   (dolist (buf (buffer-list))
     (with-current-buffer buf
       (when
-        (and (bound-and-true-p spell-fu-mode)
+        (and
+          (bound-and-true-p spell-fu-mode)
           (bound-and-true-p spell-fu-dictionaries)
           (member dict spell-fu-dictionaries))
         (spell-fu--refresh)))))
@@ -352,7 +354,8 @@ Argument POS return faces at this point."
       ;; (for example) to mask other faces. If we want to include faces of
       ;; overlays, this could be supported.
       (faceprop
-        (or (get-text-property pos 'read-face-name)
+        (or
+          (get-text-property pos 'read-face-name)
           (get-text-property pos 'face))))
     (cond
       ((facep faceprop)
@@ -562,7 +565,8 @@ Argument POS-END the end position of WORD."
           (save-match-data
             (while (re-search-forward spell-fu-word-regexp pos-end t)
               (when
-                (and (<= (match-beginning 0) point-init)
+                (and
+                  (<= (match-beginning 0) point-init)
                   (<= point-init (match-end 0)))
                 (throw 'result (match-string-no-properties 0))))))
         (throw 'result nil)))))
@@ -616,7 +620,8 @@ This only checks the text matching face rules."
                     (spell-fu--next-faces-prop-change
                       pos-beg pos-end))
                   (ok-end-iter
-                    (and (< point-end-iter pos-end)
+                    (and
+                      (< point-end-iter pos-end)
                       (spell-fu--check-faces-at-point
                         point-end-iter))))
 
@@ -642,7 +647,8 @@ This only checks the text matching face rules."
                         point-end-iter
                         pos-end))
                     (setq ok-end-iter
-                      (and (< point-end-iter pos-end)
+                      (and
+                        (< point-end-iter pos-end)
                         (spell-fu--check-faces-at-point
                           point-end-iter))))
 
@@ -789,14 +795,16 @@ when checking the entire buffer for example."
 (defun spell-fu--idle-font-lock-region-pending (pos-beg pos-end)
   "Track the range to spell check, adding POS-BEG & POS-END to the queue."
   (when
-    (and spell-fu--idle-overlay-last
+    (and
+      spell-fu--idle-overlay-last
       (not (overlay-buffer spell-fu--idle-overlay-last)))
     (setq spell-fu--idle-overlay-last nil))
 
   (cond
     ;; Extend forwards.
     (
-      (and spell-fu--idle-overlay-last
+      (and
+        spell-fu--idle-overlay-last
         (eq pos-beg (overlay-end spell-fu--idle-overlay-last)))
       (move-overlay
         spell-fu--idle-overlay-last
@@ -804,7 +812,8 @@ when checking the entire buffer for example."
         pos-end))
     ;; Extend backwards.
     (
-      (and spell-fu--idle-overlay-last
+      (and
+        spell-fu--idle-overlay-last
         (eq pos-end (overlay-start spell-fu--idle-overlay-last)))
       (move-overlay
         spell-fu--idle-overlay-last
@@ -868,7 +877,8 @@ when checking the entire buffer for example."
         (dolist (win (window-list frame -1))
           (let ((buf (window-buffer win)))
             (when
-              (and (buffer-local-value 'spell-fu-mode buf)
+              (and
+                (buffer-local-value 'spell-fu-mode buf)
                 (buffer-local-value 'spell-fu--dirty buf))
               (with-selected-frame frame
                 (with-selected-window win
@@ -1137,10 +1147,12 @@ Return t if the file was updated."
         (cadr
           (nth 5 (assoc dict-name ispell-aspell-dictionary-alist))))
       (dict-file
-        (and dict-aspell-name
+        (and
+          dict-aspell-name
           (spell-fu--aspell-find-data-file dict-name)))
       (is-dict-outdated
-        (and has-words-file
+        (and
+          has-words-file
           dict-file
           (spell-fu--file-is-older words-file dict-file)))
       ;; Return value, failure to run `aspell' leaves this nil.
@@ -1160,7 +1172,8 @@ Return t if the file was updated."
             (let
               (
                 (aspell-bin
-                  (or (and ispell-really-aspell ispell-program-name)
+                  (or
+                    (and ispell-really-aspell ispell-program-name)
                     (executable-find "aspell"))))
 
               (cond
@@ -1277,14 +1290,16 @@ Return t if the file was updated."
       (forced (not (symbol-value dict))))
 
     (when
-      (or (spell-fu--aspell-word-list-ensure words-file dict-name)
+      (or
+        (spell-fu--aspell-word-list-ensure words-file dict-name)
         forced)
       ;; Load cache or create it, creating it returns the cache
       ;; to avoid some slow-down on first load.
       (set
         dict
         (or
-          (and (file-exists-p cache-file)
+          (and
+            (file-exists-p cache-file)
             (not (spell-fu--file-is-older cache-file words-file))
             (spell-fu--cache-words-load cache-file))
           (spell-fu--cache-from-word-list words-file cache-file))))))
@@ -1324,7 +1339,8 @@ Return t if the file was updated."
           (let
             (
               (dict-match
-                (and (string-match dict-re dict-aspell-name)
+                (and
+                  (string-match dict-re dict-aspell-name)
                   (match-string 0 dict-aspell-name))))
             (when dict-match
               (let
@@ -1393,7 +1409,8 @@ Return t if the file was updated."
       (has-dict-personal
         (and personal-words-file (file-exists-p personal-words-file)))
       (is-dict-outdated
-        (and has-words-file
+        (and
+          has-words-file
           has-dict-personal
           (spell-fu--file-is-older words-file personal-words-file))))
 
@@ -1457,14 +1474,16 @@ Argument DICT-FILE is the absolute path to the dictionary."
       (forced (not (symbol-value dict))))
 
     (when
-      (or (spell-fu--personal-word-list-ensure words-file dict-file)
+      (or
+        (spell-fu--personal-word-list-ensure words-file dict-file)
         forced)
       ;; Load cache or create it, creating it returns the cache
       ;; to avoid some slow-down on first load.
       (set
         dict
         (or
-          (and (file-exists-p cache-file)
+          (and
+            (file-exists-p cache-file)
             (not (spell-fu--file-is-older cache-file words-file))
             (spell-fu--cache-words-load cache-file))
           (spell-fu--cache-from-word-list words-file cache-file))))))
@@ -1498,7 +1517,8 @@ Argument DICT-FILE is the absolute path to the dictionary."
         ;; Delete extra blank lines.
         ;; So we can use line count as word count.
         (while
-          (and (eq 0 (forward-line -1))
+          (and
+            (eq 0 (forward-line -1))
             (string-blank-p
               (buffer-substring-no-properties
                 (line-beginning-position)
@@ -1546,7 +1566,8 @@ Argument DICT-FILE is the absolute path to the dictionary."
 
               (let ((keep-searching t))
                 (while
-                  (and keep-searching
+                  (and
+                    keep-searching
                     (string-lessp
                       (buffer-substring-no-properties
                         (line-beginning-position)
@@ -1569,7 +1590,8 @@ Argument DICT-FILE is the absolute path to the dictionary."
               (goto-char word-point)
               (delete-region
                 (line-beginning-position)
-                (or (and (eq 0 (forward-line 1)) (point))
+                (or
+                  (and (eq 0 (forward-line 1)) (point))
                   (line-end-position)))
 
               (message "\"%s\" successfully removed!" word)
@@ -1709,7 +1731,8 @@ Argument DICT-FILE is the absolute path to the dictionary."
       ;; Not explicitly ignored.
       (not (memq major-mode spell-fu-ignore-modes))
       ;; Optionally check if a function is used.
-      (or (null global-spell-fu-ignore-buffer)
+      (or
+        (null global-spell-fu-ignore-buffer)
         (cond
           ((functionp global-spell-fu-ignore-buffer)
             (not

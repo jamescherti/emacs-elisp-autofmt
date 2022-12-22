@@ -342,9 +342,10 @@ def apply_rules(defs: Defs, node_parent: NdSexp, do_custom_wrap: bool) -> None:
                 node_parent.index_wrap_hint = 1
 
                 if len(node_parent.nodes_only_code) >= 2:
-                    node_parent.index_wrap_hint = 2
+                    node_parent.index_wrap_hint = 3
                     node_parent.wrap_all_or_nothing_hint = True
                     if not do_custom_wrap:
+                        node_parent.index_wrap_hint = 2
                         nl = [node.force_newline for node in node_parent.nodes_only_code]
 
                     if isinstance(node_parent.nodes_only_code[3], NdString):
