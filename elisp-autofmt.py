@@ -1740,6 +1740,7 @@ def fmt_solver_fill_column_unwrap_aggressive(
         level: int,
         trailing_parens: int,
         visited: Set[int],
+        check_parent_multiline: Union[bool, None],
 ) -> bool:
     '''
     First perform an unwrap: restore all nodes to their initial state recursively.
@@ -1788,7 +1789,7 @@ def fmt_solver_fill_column_unwrap_aggressive(
             for node, state_test in zip(nodes_recursive, states_recursive_test):
                 node.newline_state_set(state_test)
 
-            fmt_solver_newline_constraints_apply_recursive(node_parent, cfg, check_parent_multiline=True)
+            fmt_solver_newline_constraints_apply_recursive(node_parent, cfg, check_parent_multiline)
             parent_score_test = node_parent.fmt_check_exceeds_colum_max(
                 cfg,
                 level,
@@ -1817,6 +1818,8 @@ def fmt_solver_fill_column_unwrap(
         level: int,
         trailing_parens: int,
         visited: Set[int],
+        check_parent_multiline: Union[bool, None],
+        check_recursive: bool,
 ) -> None:
     '''
     Wrap lines that were split back onto the same line.
@@ -1832,9 +1835,17 @@ def fmt_solver_fill_column_unwrap(
     if not node_parent.nodes_only_code:
         return
 
-    if node_parent.force_newline:
-        if fmt_solver_fill_column_unwrap_aggressive(cfg, node_parent, level, trailing_parens, visited):
-            return
+    if check_recursive:
+        if node_parent.force_newline:
+            if fmt_solver_fill_column_unwrap_aggressive(
+                    cfg,
+                    node_parent,
+                    level,
+                    trailing_parens,
+                    visited,
+                    check_parent_multiline,
+            ):
+                return
 
     node_trailing_parens = node_parent.node_last_for_trailing_parens_test()
 
@@ -1849,6 +1860,8 @@ def fmt_solver_fill_column_unwrap(
                 level_next,
                 trailing_parens + 1 if node is node_trailing_parens else 0,
                 visited,
+                check_parent_multiline,
+                check_recursive,
             )
             if not cfg.style.use_native:
                 if node.force_newline:
@@ -1898,7 +1911,7 @@ def fmt_solver_fill_column_unwrap(
 
                 node.newline_state_set(state_test)
 
-                if fmt_solver_newline_constraints_apply(node, cfg, check_parent_multiline=True):
+                if fmt_solver_newline_constraints_apply(node, cfg, check_parent_multiline):
                     state_test = node.newline_state_get()
                     if state_test in state_visit:
                         node.newline_state_set(state_curr)
@@ -1927,7 +1940,7 @@ def fmt_solver_fill_column_unwrap(
 def fmt_solver_newline_constraints_apply(
         node_parent: NdSexp,
         cfg: FmtConfig,
-        check_parent_multiline: bool,
+        check_parent_multiline: Union[bool, None],
 ) -> bool:
     '''
     Add newlines based on constraints (untreated to the fill-column).
@@ -1936,6 +1949,11 @@ def fmt_solver_newline_constraints_apply(
     use_native = cfg.style.use_native
 
     changed = False
+    if check_parent_multiline is None:
+        if node_parent.hints.get('break') == 'multi':
+            check_parent_multiline = True
+        else:
+            check_parent_multiline = False
 
     # # From `fmt_solver_fill_column_wrap`, technically correct but not needed.
     # if node_parent.wrap_all_or_nothing_hint and node_parent.is_multiline():
@@ -2008,7 +2026,7 @@ def fmt_solver_newline_constraints_apply(
 def fmt_solver_newline_constraints_apply_recursive(
         node_parent: NdSexp,
         cfg: FmtConfig,
-        check_parent_multiline: bool,
+        check_parent_multiline: Union[bool, None],
 ) -> None:
     '''
     Perform line wrapping, taking indent-levels into account.
@@ -2052,7 +2070,24 @@ def fmt_solver_for_root_node(cfg: FmtConfig, node: NdSexp) -> None:
     fmt_solver_newline_constraints_apply_recursive(node, cfg, check_parent_multiline=True)
 
     if cfg.style.use_native:
-        fmt_solver_fill_column_unwrap(cfg, node, 0, 0, set())
+
+        # When false, blocks will have significantly more right-shift.
+        # TODO: make this into an option (maybe??)!!!
+        allow_right_shift = True and cfg.style.use_native
+
+        if allow_right_shift:
+            nodes_recursive_with_init_state = []
+            for n in node.iter_nodes_recursive_with_self():
+                if isinstance(n, NdSexp):
+                    nodes_recursive_with_init_state.append((n, list(n.prior_states)))
+
+        fmt_solver_fill_column_unwrap(cfg, node, 0, 0, set(), check_parent_multiline=True, check_recursive=True)
+
+        if allow_right_shift:
+            for n, states in nodes_recursive_with_init_state:
+                n.prior_states = states
+            # Set `check_parent_multiline` to None so it can be detected based on hints.
+            fmt_solver_fill_column_unwrap(cfg, node, 0, 0, set(), check_parent_multiline=None, check_recursive=False)
     if USE_PARANOID_ASSERT:
         if node.flush_newlines_from_nodes_for_native_recursive():
             raise Exception('this should be maintained while unwrapping!')
