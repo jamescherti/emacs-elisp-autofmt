@@ -629,6 +629,7 @@ class FmtStyle(NamedTuple):
     Details relating to formatting style.
     '''
     use_native: bool
+    use_native_multiline_wrap: bool
 
 
 class FmtConfig(NamedTuple):
@@ -760,6 +761,12 @@ class Node:
         '''
         raise Exception('All subclasses must define this')
 
+    def calc_columns(self) -> Tuple[int, bool]:
+        '''
+        Function which calculates the width of a node (before any new-lines).
+        '''
+        raise Exception('All subclasses must define this')
+
     def __repr__(self) -> str:
         return 'force_newline={:d} line={:d}'.format(
             self.force_newline,
@@ -861,6 +868,51 @@ class NdSexp(Node):
             self.prefix,
             '\n'.join(textwrap.indent(repr(node), '  ') for node in self.nodes),
         )
+
+    def calc_columns_until(self, node):
+        # Prefix and opening bracket.
+        assert node in self.nodes
+        c = len(self.prefix) + 1
+        n_prev = None
+        is_newline = False
+        found = False
+        for n in self.nodes:
+            # Until!
+            if n is node:
+                found = True
+                break
+
+            if n.force_newline:
+                is_newline = True
+                break
+            c_test, is_newline = n.calc_columns()
+            if n_prev:
+                c += 1
+            c += c_test
+            if is_newline:
+                break
+            n = n_prev
+        return c, is_newline
+
+    def calc_columns(self) -> Tuple[int, bool]:
+        # Prefix and opening bracket.
+        c = len(self.prefix) + 1
+        n_prev = None
+        is_newline = False
+        for n in self.nodes:
+            if n.force_newline:
+                is_newline = True
+                break
+            c_test, is_newline = n.calc_columns()
+            if n_prev:
+                c += 1
+            c += c_test
+            if is_newline:
+                break
+            n = n_prev
+        # Closing bracket.
+        c += 1
+        return c, is_newline
 
     def is_multiline(self) -> bool:
         '''
@@ -1451,6 +1503,12 @@ class NdSexp(Node):
 
         level_next_data = self.calc_nodes_level_next(ctx.cfg, level)
         level_next_data_last = len(level_next_data) - 1
+
+        use_native_multiline_wrap = ctx.cfg.style.use_native_multiline_wrap
+        if not use_native_multiline_wrap:
+            this_line_nodes = []
+            this_line_level = level + 1 + len(self.prefix)
+
         for i, node in enumerate(self.nodes):
             level_next = level_next_data[min(i, level_next_data_last)]
 
@@ -1473,6 +1531,10 @@ class NdSexp(Node):
                     write_fn('\n')
                     ctx.line += 1
                     ctx.is_newline = True
+
+                if not use_native_multiline_wrap:
+                    this_line_nodes.clear()
+                    this_line_level = level_next
 
             if isinstance(node, NdWs):
                 pass
@@ -1505,10 +1567,19 @@ class NdSexp(Node):
 
             line = ctx.line
 
+            if not use_native_multiline_wrap:
+                if this_line_nodes and not node.force_newline:
+                    if isinstance(node, NdSexp) and node.is_multiline():
+                        level_next = this_line_level + (
+                            sum([n.calc_columns()[0] for n in this_line_nodes]) + (len(this_line_nodes) - 1) + 1)
+
             node.fmt(ctx, write_fn, level_next, test=test)
             node_prev_is_multiline = (line != ctx.line)
 
             ctx.last_node = node
+
+            if not use_native_multiline_wrap:
+                this_line_nodes.append(node)
 
             is_first = False
 
@@ -1561,6 +1632,30 @@ def fmt_solver_fill_column_wrap_relaxed(
 
         if not cfg.style.use_native:
             node_parent.force_newline = True
+
+
+def fmt_solver_fill_column_native(
+        cfg: FmtConfig,
+        node_parent: NdSexp,
+        level: int,
+        trailing_parens: int) -> None:
+    '''
+    Perform relaxed wrapping for blocks where any lines exceed the fill-column.
+    '''
+    # First be relaxed, then again if it fails.
+    if node_parent.fmt_check_exceeds_colum_max(cfg, level, trailing_parens, calc_score=False):
+
+        if cfg.fill_column != 0:
+            if not node_parent.wrap_all_or_nothing_hint:
+                state_init = node_parent.newline_state_get()
+
+        if node_parent.flush_newlines_from_nodes_for_native():
+
+            if cfg.fill_column != 0:
+                if not node_parent.wrap_all_or_nothing_hint:
+                    state_test = node_parent.newline_state_get()
+                    if state_init != state_test:
+                        node_parent.prior_states.append(state_init)
 
 
 def fmt_solver_fill_column_wrap_each_argument(
@@ -1721,6 +1816,8 @@ def fmt_solver_fill_column_wrap(cfg: FmtConfig, node_parent: NdSexp, level: int,
 
         if len(node_parent.nodes_only_code) > 1:
             fmt_solver_fill_column_wrap_relaxed(cfg, node_parent, level, trailing_parens)
+            if not cfg.style.use_native_multiline_wrap:
+                fmt_solver_fill_column_native(cfg, node_parent, level, trailing_parens)
             fmt_solver_fill_column_wrap_each_argument(cfg, node_parent, level, trailing_parens)
 
     # Some blocks don't allow mixed wrapping.
@@ -1999,7 +2096,7 @@ def fmt_solver_newline_constraints_apply(
 
             # node_prev = node
 
-    if use_native:
+    if use_native and cfg.style.use_native_multiline_wrap:
         changed |= node_parent.flush_newlines_from_nodes_for_native()
 
     return changed
@@ -2053,9 +2150,10 @@ def fmt_solver_for_root_node(cfg: FmtConfig, node: NdSexp) -> None:
 
     if cfg.style.use_native:
         fmt_solver_fill_column_unwrap(cfg, node, 0, 0, set())
-    if USE_PARANOID_ASSERT:
-        if node.flush_newlines_from_nodes_for_native_recursive():
-            raise Exception('this should be maintained while unwrapping!')
+        if USE_PARANOID_ASSERT:
+            if cfg.style.use_native_multiline_wrap:
+                if node.flush_newlines_from_nodes_for_native_recursive():
+                    raise Exception('this should be maintained while unwrapping!')
 
 
 def fmt_solver_for_root_node_multiprocessing(cfg: FmtConfig, node_group: Sequence[NdSexp]) -> Sequence[str]:
@@ -2095,6 +2193,9 @@ class NdWs(Node):
     def calc_force_newline(self, style: FmtStyle) -> None:
         # False because this forces it's own newline
         self.force_newline = True
+
+    def calc_columns(self) -> Tuple[int, bool]:
+        return 0, True
 
     def fmt(
             self,
@@ -2179,6 +2280,11 @@ class NdString(Node):
         else:
             self.force_newline = False
 
+    def calc_columns(self) -> Tuple[int, bool]:
+        if self.lines:
+            return self.data.index('\n'), True
+        return len(self.data), False
+
     def fmt(
             self,
             ctx: FmtWriteCtx,
@@ -2217,6 +2323,9 @@ class NdSymbol(Node):
 
     def calc_force_newline(self, style: FmtStyle) -> None:
         self.force_newline = False
+
+    def calc_columns(self) -> Tuple[int, bool]:
+        return len(self.data), False
 
     def fmt(
             self,
@@ -2615,6 +2724,14 @@ def argparse_create() -> argparse.ArgumentParser:
         required=False,
         choices=('native', 'fixed')
     )
+    parser.add_argument(
+        '--fmt-style-native-multiline-wrap',
+        dest='fmt_style_native_multiline_wrap',
+        default=False,
+        action='store_true',
+        required=False,
+        help='Wrap all S-expressions onto new lines that are themselves multi-line.',
+    )
 
     parser.add_argument(
         '--quiet',
@@ -2805,6 +2922,7 @@ def main() -> None:
         cfg = FmtConfig(
             style=FmtStyle(
                 use_native=args.fmt_style == 'native',
+                use_native_multiline_wrap=(args.fmt_style == 'native') and args.fmt_style_native_multiline_wrap,
             ),
             use_trailing_parens=args.fmt_use_trailing_parens,
             use_multiprocessing=args.parallel_jobs >= 0,

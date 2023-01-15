@@ -61,6 +61,10 @@ Otherwise you can set this to a user defined function."
   "When non nil, make opinionated changes to how line breaks are handled."
   :type 'boolean)
 
+(defcustom elisp-autofmt-style-native-multi-line-wrap t
+  "Always push multi-line expressions onto their own line."
+  :type 'boolean)
+
 (defcustom elisp-autofmt-parallel-jobs 0
   "The number of jobs to run in parallel.
 
@@ -672,8 +676,16 @@ Argument IS-INTERACTIVE is set when running interactively."
             ;; Follow the 'fill-column' setting.
             (format "--fmt-fill-column=%d" fill-column)
             (format "--fmt-empty-lines=%d" elisp-autofmt-empty-line-max)
-            (format "--fmt-style=%s" (symbol-name elisp-autofmt-style))
 
+            (format "--fmt-style=%s" (symbol-name elisp-autofmt-style)))
+
+           (cond
+            (elisp-autofmt-style-native-multi-line-wrap
+             (list "--fmt-style-native-multiline-wrap"))
+            (t
+             (list)))
+
+           (list
             (format "--parallel-jobs=%d"
                     (cond
                      ;; Disable multi-processing on MS-Windows,
