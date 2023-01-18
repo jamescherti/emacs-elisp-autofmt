@@ -832,6 +832,40 @@ where loading changes back into the buffer is not important."
     (elisp-autofmt--buffer-impl (current-buffer) nil is-interactive)))
 
 ;;;###autoload
+(defun elisp-autofmt-buffer-animate ()
+  (interactive)
+  (default-font-presets-scale-increase)
+  (default-font-presets-scale-increase)
+  (default-font-presets-scale-increase)
+  (setq hl-indent-scope-idle-delay 0.0)
+  (hl-indent-scope-mode -1)
+  (spell-fu-mode -1)
+  (hl-indent-scope-mode 1)
+  (let ((x fill-column)
+        (my-start-fill 140)
+        (unique-name (file-name-sans-extension (file-name-nondirectory (buffer-file-name)))))
+    (setq-local fill-column my-start-fill)
+    (while (< 1 fill-column)
+      (setq-local fill-column (1- fill-column))
+      (elisp-autofmt-buffer)
+      (font-lock-fontify-buffer)
+      (redraw-frame)
+      (let ((data (x-export-frames nil 'png))
+            (filename (format "/tmp/emacs_%s_%03d.png" unique-name fill-column))
+            ;; Inhibit "Wrote: " .. messages, they show in screenshots.
+            (inhibit-message t)
+            (message-log-max nil)
+
+            (coding-system-for-write 'no-conversion))
+        (with-temp-buffer
+          (insert data)
+          (write-region nil nil filename))))
+    (setq-local fill-column x)
+    ;; ffmpeg -framerate 24 -i /tmp/emacs_%03d.png -r 10 -c:v libx264 -vf reverse out.mp4
+    (elisp-autofmt-buffer)
+    (redraw-frame)))
+
+;;;###autoload
 (defun elisp-autofmt-check-elisp-autofmt-exists ()
   "Return non-nil when `.elisp-autofmt' is found in a parent directory."
   (let ((cfg (locate-dominating-file (file-name-directory buffer-file-name) ".elisp-autofmt")))
