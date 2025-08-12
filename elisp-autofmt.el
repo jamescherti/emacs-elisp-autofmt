@@ -456,57 +456,70 @@ Return a cons cell comprised of the:
                    (buffer-string)))))))
         (cons exit-code stderr-as-string))))
    (t
-    ;; prevent "Process {proc-id} finished" text.
-    (elisp-autofmt--with-advice ((#'internal-default-process-sentinel :override #'ignore))
-      (let ((sentinel-called 0)
-            (sentinel-called-expect 1)
-            (this-buffer (current-buffer))
-            (stderr-buffer nil)
-            (default-coding
-             (cond
-              ((boundp 'default-buffer-file-coding-system)
-               default-buffer-file-coding-system)
-              (t
-               'utf-8)))
-            (default-process-coding-system elisp-autofmt--process-coding-system))
-        (with-temp-buffer
-          (setq stderr-buffer (current-buffer))
-          (with-current-buffer this-buffer
-            (let ((proc-out
-                   (make-process
-                    :name proc-id
-                    :buffer stdout-buffer
-                    :stderr stderr-buffer
-                    :connection-type 'pipe
-                    :command command-with-args
-                    :coding (cons default-coding default-coding)
-                    :sentinel
-                    (lambda (_proc _msg) (setq sentinel-called (1+ sentinel-called)))))
-                  (proc-err (get-buffer-process stderr-buffer)))
+    (let* ((output nil)
+           (continuation (lambda (actual-output) (setq output actual-output)))
+           (process
+            (elisp-autofmt--make-process-with-continuation
+             proc-id command-with-args stdin-buffer stdout-buffer continuation)))
+      (while (not output)
+        (accept-process-output process))
+      output))))
 
-              ;; Unfortunately a separate process is set for the STDERR
-              ;; which uses it's own sentinel.
-              ;; Needed to override the "Process .. finished" message.
-              (unless (eq proc-out proc-err)
-                (setq sentinel-called-expect 2)
-                (set-process-sentinel
-                 proc-err (lambda (_proc _msg) (setq sentinel-called (1+ sentinel-called)))))
+(defun elisp-autofmt--make-process-with-continuation
+    (proc-id command-with-args stdin-buffer stdout-buffer continuation)
+  "Same as `elisp-autofmt--call-process' but with a continuation.
 
-              (process-send-region proc-out (point-min) (point-max))
-              (process-send-eof proc-out)
+The continuation receives as input a cons cell comprised of the:
+- Exit-code.
+- Standard-error (or nil when none found).
 
-              (while (/= sentinel-called sentinel-called-expect)
-                (accept-process-output))
+Returns the process."
+  (declare (important-return-value t))
+  ;; prevent "Process {proc-id} finished" text.
+  (elisp-autofmt--with-advice ((#'internal-default-process-sentinel :override #'ignore))
+    (let ((this-buffer (current-buffer))
+          (stderr-buffer nil)
+          (default-coding
+           (cond
+            ((boundp 'default-buffer-file-coding-system)
+             default-buffer-file-coding-system)
+            (t
+             'utf-8)))
+          (default-process-coding-system elisp-autofmt--process-coding-system))
+      (with-temp-buffer
+        (setq stderr-buffer (current-buffer))
+        (with-current-buffer this-buffer
+          (let ((proc-out
+                 (make-process
+                  :name proc-id
+                  :buffer stdout-buffer
+                  :stderr stderr-buffer
+                  :connection-type 'pipe
+                  :command command-with-args
+                  :coding (cons default-coding default-coding)
+                  :sentinel
+                  (lambda (proc msg)
+                    (let ((exit-code (process-exit-status proc))
+                          (stderr-as-string
+                           (cond
+                            ((zerop (buffer-size stderr-buffer))
+                             nil)
+                            (t
+                             (with-current-buffer stderr-buffer
+                               (buffer-string))))))
+                      (funcall continuation (cons exit-code stderr-as-string))))))
+                (proc-err (get-buffer-process stderr-buffer)))
 
-              (let ((exit-code (process-exit-status proc-out))
-                    (stderr-as-string
-                     (cond
-                      ((zerop (buffer-size stderr-buffer))
-                       nil)
-                      (t
-                       (with-current-buffer stderr-buffer
-                         (buffer-string))))))
-                (cons exit-code stderr-as-string))))))))))
+            ;; Unfortunately a separate process is set for the STDERR
+            ;; which uses it's own sentinel.
+            ;; Needed to override the "Process .. finished" message.
+            (unless (eq proc-out proc-err)
+              (setq sentinel-called-expect 2)
+              (set-process-sentinel proc-err #'ignore))
+
+            (process-send-region proc-out (point-min) (point-max))
+            (process-send-eof proc-out)
+            proc-out))))))
 
 (defun elisp-autofmt--call-checked (command-with-args)
   "Run COMMAND-WITH-ARGS, returning t on success.
@@ -1091,6 +1104,12 @@ Argument IS-INTERACTIVE is set when running interactively."
        (t
         (replace-buffer-contents buf)))))))
 
+;; hash copied from apheleia, thanks!
+(defun elisp-autofmt--buffer-hash ()
+  (if (fboundp 'buffer-hash)
+      (buffer-hash)
+    (md5 (buffer-string))))
+
 (defun elisp-autofmt--region-impl
     (stdout-buffer region-range to-file is-interactive &optional assume-file-name)
   "Auto format the current region using temporary STDOUT-BUFFER.
@@ -1105,6 +1124,10 @@ Argument IS-INTERACTIVE is set when running interactively."
     (setq assume-file-name buffer-file-name))
 
   (let* ((proc-id "elisp-autofmt")
+
+         ;; save buffer object and buffer hash to compare later
+         (actual-buffer (current-buffer))
+         (previous-buffer-hash (elisp-autofmt--buffer-hash))
 
          ;; Cache files.
          (cache-defs
@@ -1206,44 +1229,67 @@ Argument IS-INTERACTIVE is set when running interactively."
       (message "elisp-autofmt: running piped process: %s"
                (mapconcat #'identity command-with-args " ")))
 
-    (pcase-let ((`(,exit-code . ,stderr-as-string)
-                 (condition-case-unless-debug err
-                     (elisp-autofmt--call-process
-                      proc-id command-with-args (current-buffer) stdout-buffer)
-                   (file-missing
-                    (cons nil (format "program not found (%s)" (error-message-string err))))
-                   (file-error
-                    ;; Formatting exited with an error, closing the `stdin' during execution.
-                    ;; Even though the `stderr' will almost always be set,
-                    ;; store the error as it may show additional context.
-                    (cons nil (format "sending-input (%s)" (error-message-string err))))
-                   (error
-                    (cons nil (format "unexpected error (%s)" (error-message-string err)))))))
+    (let ((process
+           (elisp-autofmt--make-process-with-continuation
+            proc-id command-with-args (current-buffer) stdout-buffer
+            (lambda (output)
+              (pcase-let
+                  ((`(,exit-code . ,stderr-as-string)
+                    (condition-case-unless-debug err
+                        output
+                      (file-missing
+                       (cons nil (format "program not found (%s)" (error-message-string err))))
+                      (file-error
+                       ;; Formatting exited with an error, closing the `stdin' during execution.
+                       ;; Even though the `stderr' will almost always be set,
+                       ;; store the error as it may show additional context.
+                       (cons nil (format "sending-input (%s)" (error-message-string err))))
+                      (error
+                       (cons nil (format "unexpected error (%s)" (error-message-string err)))))))
 
-      ;; Calling the process is completed.
-      (cond
-       ((or (not (eq exit-code 2)) stderr-as-string)
-        (when stderr-as-string
-          (cond
-           (exit-code
-            (message "elisp-autofmt: error code %d, output\n%s" exit-code stderr-as-string))
-           (t
-            ;; The program could not run, this error will be from emacs (not multi-line)
-            (message "elisp-autofmt: %s" stderr-as-string))))
+                ;; Calling the process is completed.
+                (cond
+                 ((or (not (eq exit-code 2)) stderr-as-string)
+                  (when stderr-as-string
+                    (cond
+                     (exit-code
+                      (message "elisp-autofmt: error code %d, output\n%s"
+                               exit-code
+                               stderr-as-string))
+                     (t
+                      ;; The program could not run, this error will be from emacs (not multi-line)
+                      (message "elisp-autofmt: %s" stderr-as-string))))
 
-        (when elisp-autofmt-debug-extra-info
-          (message "elisp-autofmt: Command %S failed with exit code %d!"
-                   command-with-args
-                   exit-code))
-        nil)
-       (t
-        (cond
-         (to-file
-          (with-current-buffer stdout-buffer
-            (write-region (point-min) (point-max) assume-file-name)))
-         (t
-          (elisp-autofmt--replace-buffer-contents-with-fastpath
-           stdout-buffer region-range is-interactive))))))))
+                  (when elisp-autofmt-debug-extra-info
+                    (message "elisp-autofmt: Command %S failed with exit code %d!"
+                             command-with-args
+                             exit-code))
+                  nil)
+                 ((not (equal actual-buffer (current-buffer)))
+                  (when elisp-autofmt-debug-extra-info
+                    (message
+                     "Formatted buffer %s is different from current buffer %s so we're giving up!"
+                     actual-buffer (current-buffer))))
+                 (t
+                  (let ((previously-modified (buffer-modified-p)))
+                    (cond
+                     ((not (equal previous-buffer-hash (elisp-autofmt--buffer-hash)))
+                      (when (or t elisp-autofmt-debug-extra-info)
+                        (message
+                         "elisp-autofmt: Buffer modified, retrying format on updated buffer."))
+                      (elisp-autofmt--region region-range to-file is-interactive assume-file-name))
+                     (to-file
+                      (with-current-buffer stdout-buffer
+                        (write-region (point-min) (point-max) assume-file-name))
+                      (unless previously-modified
+                        (save-buffer)))
+                     (t
+                      (elisp-autofmt--replace-buffer-contents-with-fastpath
+                       stdout-buffer region-range is-interactive)
+                      (unless previously-modified
+                        (save-buffer))))))))
+              ;; clean up stdout buffer
+              (kill-buffer stdout-buffer))))))))
 
 (defun elisp-autofmt--region (region-range to-file is-interactive &optional assume-file-name)
   "Auto format the current buffer in REGION-RANGE.
@@ -1251,13 +1297,9 @@ Optional argument ASSUME-FILE-NAME overrides the file name used for this buffer.
 
 See `elisp-autofmt--region-impl' for TO-FILE and IS-INTERACTIVE doc-strings."
   (declare (important-return-value t))
-  (let ((stdout-buffer nil)
-        (this-buffer (current-buffer)))
-    (with-temp-buffer
-      (setq stdout-buffer (current-buffer))
-      (with-current-buffer this-buffer
-        (elisp-autofmt--region-impl stdout-buffer region-range to-file is-interactive
-                                    assume-file-name)))))
+  (let ((stdout-buffer (generate-new-buffer "*elisp-autofmt*" t)))
+    (elisp-autofmt--region-impl stdout-buffer region-range to-file is-interactive
+                                assume-file-name)))
 
 (defun elisp-autofmt--buffer-impl (buf region-range to-file is-interactive)
   "Auto-format the entire buffer BUF in REGION-RANGE.
