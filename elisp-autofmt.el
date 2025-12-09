@@ -1108,19 +1108,6 @@ Argument IS-INTERACTIVE is set when running interactively."
             (buf-fn (lambda () buf)))
         (replace-region-contents pos-min pos-max buf-fn max-secs))))))
 
-(defun elisp-autofmt--replace-buffer-contents-with-fastpath (buf fmt-region-range is-interactive)
-  "Replace buffer contents with BUF, fast-path when undo is disabled.
-
-Useful for fast operation, especially for automated conversion or tests.
-Argument FMT-REGION-RANGE optionally replaces a region when non-nil.
-Argument IS-INTERACTIVE is set when running interactively."
-  (declare (important-return-value nil))
-  ;; Optionally format within a region,
-  (cond
-
-   (t
-    (elisp-autofmt--replace-region-contents-wrapper (point-min) (point-max) buf is-interactive))))
-
 (defun elisp-autofmt--region-impl
     (stdout-buffer fmt-region-range to-file is-interactive &optional assume-file-name)
   "Auto format the current region using temporary STDOUT-BUFFER.
