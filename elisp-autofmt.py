@@ -1217,7 +1217,7 @@ class NdSexp(Node):
         '''
         set the wrapped state of this S-expressions nodes.
         '''
-        for data, node in zip(state, self.nodes):
+        for data, node in zip(state, self.nodes, strict=True):
             node.force_newline = data
 
     def calc_nodes_level_next(self, cfg: FmtConfig, level: int) -> Sequence[int]:
@@ -2079,8 +2079,7 @@ def fmt_solver_fill_column_unwrap_aggressive(
                 calc_score = False
 
             # Set the new state.
-            # TODO: Python 3.10 `strict=True`.
-            for node, state_test in zip(nodes_recursive, states_recursive_test):
+            for node, state_test in zip(nodes_recursive, states_recursive_test, strict=True):
                 node.newline_state_set(state_test)
 
             fmt_solver_newline_constraints_apply_recursive(node_parent, cfg, check_parent_multiline=True)
