@@ -9,7 +9,7 @@ Available via `melpa <https://melpa.org/#/elisp-autofmt>`__.
 ----
 
 Apply idiomatic formatting to ELisp code,
-removing the need to have to concern with the details of white-space, line wrapping & bracket placement.
+removing the need to concern ourselves with the details of white-space, line wrapping & bracket placement.
 
 For a simple example, the following input can be auto formatted as follows.
 
@@ -112,7 +112,7 @@ Minor Mode
 The ``elisp-autofmt-mode`` minor mode is intended for developers who work on projects which are entirely auto-formatted.
 
 This will format emacs-lisp buffers on save which is more convenient than having to remember
-to run for format command after performing each edit.
+to run the format command after performing each edit.
 
 Since you may work on code-bases that *don't* have auto-formatting enabled,
 the default behavior is to check for the existence of an ``.elisp-autofmt`` file
@@ -129,7 +129,7 @@ Command Line
 ------------
 
 You may wish to format a directory of files, in this case there is a command line utility: ``elisp-autofmt-cmd.py``
-this takes Emacs-Lisp files as an arguments, formatting them and exiting.
+this takes Emacs-Lisp files as arguments, formatting them and exiting.
 
 This may be preferred if you wish to batch format files without having to load each file into Emacs manually.
 
@@ -177,7 +177,7 @@ Customization (Style)
          (setq-local lisp-indent-function nil)
          (setq-local lisp-indent-offset 2)
 
-``elisp-autofmt-quoted`` (``t``), added to ``safe-local-variable``.
+``elisp-autofmt-format-quoted`` (``t``), added to ``safe-local-variable``.
    Format single-quoted S-expressions.
 
    When nil, single quoted S-expressions keep existing line-breaks and only indentation is performed.
@@ -203,7 +203,7 @@ Customization (API Definitions)
      Referencing local paths is needed so multi-file packages can be aware of definitions stored elsewhere.
 
    This variable is marked as *safe* so it can be defined in file/directory locals.
-   This example shows it's use in file locals.
+   This example shows its use in file locals.
 
    .. code-block:: elisp
 
@@ -313,9 +313,9 @@ Limitations
 Compatibility
 =============
 
-Since 30.1 ``use-package`` is built into emacs and re-structured.
+Since 29.1 ``use-package`` is built into emacs and re-structured.
 
-If you wish to auto-format your ``init.el`` file (or any files with ``use-pacakge``)
+If you wish to auto-format your ``init.el`` file (or any files with ``use-package``)
 ``use-package-core`` must be included in ``elisp-autofmt-load-packages-local``.
 
 For example, this may be included at the bottom of your ``init.el``:
