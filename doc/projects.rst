@@ -33,6 +33,7 @@ nevertheless, these are real-world examples of projects which are fully auto-for
 - `scroll-on-drag <https://codeberg.org/ideasman42/emacs-scroll-on-drag>`__
 - `scroll-on-jump <https://codeberg.org/ideasman42/emacs-scroll-on-jump>`__
 - `shift-number <https://codeberg.org/ideasman42/emacs-shift-number>`__
+- `show-inactive-region <https://codeberg.org/ideasman42/emacs-show-inactive-region>`__
 - `sidecar-locals <https://codeberg.org/ideasman42/emacs-sidecar-locals>`__
 - `spatial-navigate <https://codeberg.org/ideasman42/emacs-spatial-navigate>`__
 - `spell-fu <https://codeberg.org/ideasman42/emacs-spell-fu>`__
