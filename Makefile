@@ -7,6 +7,10 @@ test: FORCE  # Run the tests.
 	$(PYTHON) tests/test_generate_defs.py
 	$(PYTHON) tests/test_unit.py
 
+overrides: FORCE  # Generate JSON from Python source.
+	$(PYTHON) elisp-autofmt.overrides.json.py
+
+
 check_mypy: FORCE
 	mypy --strict elisp-autofmt.py elisp-autofmt-cmd.py tests/*.py
 

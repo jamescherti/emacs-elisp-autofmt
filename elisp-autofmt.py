@@ -25,7 +25,7 @@ import argparse
 
 HintType = dict[
     str,
-    str | int | tuple[int, int],
+    Any,
 ]
 NdSexp_WrapState = tuple[bool, ...]
 
@@ -561,14 +561,141 @@ def apply_rules_recursive_locked(node_parent: NdSexp) -> None:
             prev_original_line = node.original_lines[0]
 
 
+def resolve_arg_range(arg_range: list[int | None], num_items: int) -> range:
+    '''
+    Resolve an argument range list into a Python range (exclusive end).
+
+    Supports:
+    - ``[0]`` - single index.
+    - ``[2, null]`` - from index 2 to end.
+    - ``[0, -1]`` - all but last.
+    - ``[-1]`` - last only.
+    - ``[1, 3]`` - indices 1, 2.
+    '''
+    def resolve_index(idx: int) -> int:
+        if idx < 0:
+            idx = num_items + idx
+        return idx
+
+    start = resolve_index(arg_range[0] if arg_range[0] is not None else 0)
+    if len(arg_range) < 2:
+        end = start + 1
+    elif arg_range[1] is None:
+        end = num_items
+    else:
+        end = resolve_index(arg_range[1])
+
+    # Clamp to valid bounds.
+    start = max(0, min(start, num_items))
+    end = max(start, min(end, num_items))
+
+    return range(start, end)
+
+
+def _eval_condition(node: Node, condition: list[Any]) -> bool:
+    '''
+    Recursively evaluate a condition against a node.
+
+    Operator-first ordering (S-expression style):
+    - Comparison: ``[">=", "children_count", 2]``, ``["==", "bracket_type", "()"]``
+    - Boolean:    ``["and", [...cond...], [...cond...]]``
+    - Boolean:    ``["or", [...cond...], [...cond...]]``
+    - Negation:   ``["not", [...cond...]]``
+    '''
+    op = condition[0]
+
+    if op == 'and':
+        return all(_eval_condition(node, c) for c in condition[1:])
+    if op == 'or':
+        return any(_eval_condition(node, c) for c in condition[1:])
+    if op == 'not':
+        return not _eval_condition(node, condition[1])
+
+    # Comparison: [operator, property, value].
+    prop, value = condition[1], condition[2]
+    if prop == 'children_count':
+        actual: int | str = len(node.nodes_only_code) if isinstance(node, NdSexp) else 0
+    elif prop == 'bracket_type':
+        actual = node.brackets if isinstance(node, NdSexp) else ''
+    else:
+        raise FmtException('unknown condition property: {!r}'.format(prop))
+
+    if op == '==':
+        return bool(actual == value)
+    if op == '!=':
+        return bool(actual != value)
+    if isinstance(actual, int):
+        value_int = int(value)
+        if op == '>=':
+            return actual >= value_int
+        if op == '>':
+            return actual > value_int
+        if op == '<=':
+            return actual <= value_int
+        if op == '<':
+            return actual < value_int
+    raise FmtException('unknown condition operator: {!r}'.format(op))
+
+
+def _apply_hint_props(
+        cfg: FmtConfig,
+        node: Node,
+        props: dict[str, Any],
+) -> None:
+    '''
+    Apply hint properties to a single node.
+    '''
+    # Check condition before applying any properties.
+    if (condition := props.get('if')) is not None:
+        if not _eval_condition(node, condition):
+            return
+
+    if props.get('newline'):
+        node.force_newline = True
+
+    if isinstance(node, NdSexp):
+        if props.get('is_data'):
+            node.hints['is_data'] = True
+
+        if (break_val := props.get('break')) is not None:
+            if break_val == 'always':
+                apply_relaxed_wrap(node, cfg.style)
+            elif break_val == 'multi':
+                apply_relaxed_wrap_when_multiple_args(node, cfg.style)
+
+        children_hints = props.get('children')
+        if children_hints is not None:
+            children_nodes = node.nodes_only_code
+            num_children = len(children_nodes)
+            for child_range, child_props in children_hints:
+                for j in resolve_arg_range(child_range, num_children):
+                    _apply_hint_props(cfg, children_nodes[j], child_props)
+
+
+def apply_args_hints(
+        cfg: FmtConfig,
+        node_parent: NdSexp,
+        args_hints: list[list[Any]],
+) -> None:
+    '''
+    Apply per-argument formatting rules from the ``args`` hint.
+    Arguments are 0-indexed from the first argument (excluding function symbol).
+    '''
+    nodes = node_parent.nodes_only_code
+    num_args = len(nodes) - 1
+
+    for arg_range, props in args_hints:
+        for i in resolve_arg_range(arg_range, num_args):
+            _apply_hint_props(cfg, nodes[i + 1], props)
+
+
 def apply_rules_recursive(cfg: FmtConfig, node_parent: NdSexp) -> None:
     '''
     Define line breaks using rules set by:
 
     - Function properties.
     - Function argument count.
-    - Hard coded checks (``let`` for e.g.).
-      NOTE: ideally there would be no hard coded checks, remove wherever possible.
+    - Per-argument formatting rules (``args`` hint).
 
     Without this, the LISP will be correct but not formatted in a way users might expect.
     '''
@@ -582,204 +709,98 @@ def apply_rules_recursive(cfg: FmtConfig, node_parent: NdSexp) -> None:
         elif isinstance(node := node_parent.nodes_only_code[0], NdSymbol):
             data_strip = node.data.rstrip('-*')
             node_parent.index_wrap_hint = 1
-            # NOTE: this also captures `-let` and `-when-let` which are defined by dash.
-            if data_strip in {
-                    'and-let',  # Also: `and-let*`.
-                    'cl-letf',  # Also: `cl-letf*`.
-                    'if-let',  # Also: `if-let`.
-                    'let',  # Also: `let*`.
-                    'letrec',
-                    'pcase-let',  # Also: `pcase-let*`.
-                    'when-let',  # Also: `when-let*`.
-            }:
-                # A new line for each body of the let-statement.
-                node_parent.index_wrap_hint = 2
-                node_parent.hints['indent'] = 1
+            # First lookup built-in definitions, if they exist.
+            if node_parent.hints.get("is_data"):
+                pass
+            elif (fn_data := (cfg.defs.fn_arity.get(data_strip) or cfg.defs.fn_arity.get(node.data))) is not None:
+                # May be `FnArity` or a list.
+                symbol_type, nargs_min, nargs_max, hints = fn_data
+                if nargs_min is None:
+                    nargs_min = 0
 
-                # Only wrap with multiple declarations.
-                if cfg.use_wrap:
-                    # Regarding the following `is_data` assignment.
-                    #
-                    # This applies to:
-                    #    (cond
-                    #      (symbol
-                    #        (function X Y Z)
-                    #        result))
-                    # In this case it's incorrect to wrap `symbol` as if it is a function with two arguments.
-                    # Instead, the first argument should be considered "data".
-                    if use_native:
-                        if isinstance(node_parent.nodes_only_code[1], NdSexp):
-                            if len(node_parent.nodes_only_code[1].nodes_only_code) > 1:
-                                for subnode in node_parent.nodes_only_code[1].nodes_only_code[1:]:
-                                    subnode.force_newline = True
-                                    if isinstance(subnode, NdSexp):
-                                        subnode.hints["is_data"] = True
-                    else:
-                        if isinstance(node_parent.nodes_only_code[1], NdSexp):
-                            if len(node_parent.nodes_only_code[1].nodes_only_code) > 1:
-                                for subnode in node_parent.nodes_only_code[1].nodes_only_code:
-                                    subnode.force_newline = True
-                                    if isinstance(subnode, NdSexp):
-                                        subnode.hints["is_data"] = True
+                if hints is not None:
+                    node_parent.hints.update(hints)
+                hints = node_parent.hints
 
-                    if not use_native:
-                        if len(node_parent.nodes_only_code) > 2:
-                            # While this should always be true, while editing it can be empty at times.
-                            # Don't error in this case because it's annoying.
-                            node_parent.nodes_only_code[2].force_newline = True
-
-                    apply_relaxed_wrap(node_parent, cfg.style)
-
-            elif data_strip == 'cond':  # Also: `cond*`.
-                if cfg.use_wrap:
-                    # If the S-expression is data, don't attempt to evaluate it as a function call.
-                    # This applies to:
-                    #    (cond
-                    #      (symbol
-                    #        (function X Y Z)
-                    #        result))
-                    # In this case it's incorrect to wrap `symbol` as if it is a function with two arguments.
-                    # Instead, the first argument should be considered "data".
-                    for subnode in node_parent.nodes_only_code[1:]:
-                        subnode.force_newline = True
-                        if isinstance(subnode, NdSexp):
-                            if len(subnode.nodes_only_code) >= 2:
-                                subnode.nodes_only_code[1].force_newline = True
-                                apply_relaxed_wrap_when_multiple_args(subnode, cfg.style)
-                            subnode.hints["is_data"] = True
-
-            elif data_strip == 'pcase':
-                if cfg.use_wrap:
-                    # If the S-expression is data, don't attempt to evaluate it as a function call.
-                    # This applies to:
-                    #    (pcase var
-                    #      (symbol x))
-                    # In this case it's incorrect to wrap `symbol` as if it is a function with two arguments.
-                    # Instead, the first argument should be considered "data".
-                    for subnode in node_parent.nodes_only_code[2:]:
-                        # subnode.force_newline = True
-                        if isinstance(subnode, NdSexp):
-                            if len(subnode.nodes_only_code) >= 3:
-                                subnode.nodes_only_code[1].force_newline = True
-                                apply_relaxed_wrap_when_multiple_args(subnode, cfg.style)
-                            subnode.hints["is_data"] = True
-
-                    # Needed so the "value" is is not wrapped.
-                    node_parent.index_wrap_hint = 2
-                    # Needed so the body of the error cases is de-dented.
-                    node_parent.hints['indent'] = 1
-                    apply_relaxed_wrap(node_parent, cfg.style)
-
-            elif node.data in {
-                    'condition-case',
-                    'condition-case-unless-debug',
-            }:
-                if cfg.use_wrap:
-                    # If the S-expression is data, don't attempt to evaluate it as a function call.
-                    # This applies to:
-                    #    (condition-case error
-                    #        (progn
-                    #          result)
-                    #      (error
-                    #       result)
-                    # In this case it's incorrect to wrap `error` as if it is a function with two arguments.
-                    # Instead, the first argument should be considered "data".
-                    for subnode in node_parent.nodes_only_code[3:]:
-                        subnode.force_newline = True
-                        if isinstance(subnode, NdSexp):
-                            if len(subnode.nodes_only_code) >= 2:
-                                subnode.nodes_only_code[1].force_newline = True
-                                apply_relaxed_wrap_when_multiple_args(subnode, cfg.style)
-                            subnode.hints["is_data"] = True
-
-                    # Needed so the "error" id is not indented.
-                    node_parent.index_wrap_hint = 2
-                    # Needed so the body of the error cases is de-dented.
-                    node_parent.hints['indent'] = 2
-                    apply_relaxed_wrap(node_parent, cfg.style)
-            else:
-                # First lookup built-in definitions, if they exist.
-                if node_parent.hints.get("is_data"):
-                    pass
-                elif (fn_data := cfg.defs.fn_arity.get(node.data)) is not None:
-                    # May be `FnArity` or a list.
-                    symbol_type, nargs_min, nargs_max, hints = fn_data
-                    if nargs_min is None:
-                        nargs_min = 0
-
-                    if hints is not None:
-                        node_parent.hints.update(hints)
-                    hints = node_parent.hints
-
-                    hint_indent = hints.get('indent')
-                    if hint_indent is not None:
-                        # node_parent.index_wrap_hint = 1 + hint_indent
-                        if symbol_type in {'special', 'macro'}:
-                            if 'break' not in hints:
-                                hints['break'] = 'always'
-
-                    # First symbol counts for 1, another since wrapping takes place after this argument.
-                    node_parent.index_wrap_hint = nargs_min + 1
-
-                    # Wrap the first argument, instead of the last argument
-                    # so all arguments are at an equal level as having the last
-                    # argument split from the rest doesn't signify an important difference.
-                    if symbol_type == 'func':
-                        if hint_indent is None:
-                            if hints is not None and hints.get('break_point') != 'overflow':
-                                if node_parent.index_wrap_hint >= len(node_parent.nodes_only_code):
-                                    node_parent.index_wrap_hint = 1
-
-                    elif symbol_type == 'macro':
-                        if nargs_max == 'many':
-                            # So (with ...) macros don't keep the first argument aligned.
-                            node_parent.wrap_all_or_nothing_hint = True
-                            hints['break_point'] = 'overflow'
-
-                    elif symbol_type == 'special':
-                        # Used for special forms `unwind-protect`, `progn` .. etc.
-                        node_parent.wrap_all_or_nothing_hint = True
-                        if hints is None:
-                            hints = {}
+                hint_indent = hints.get('indent')
+                if hint_indent is not None:
+                    # node_parent.index_wrap_hint = 1 + hint_indent
+                    if symbol_type in {'special', 'macro'}:
                         if 'break' not in hints:
                             hints['break'] = 'always'
 
-                    if hints:
-                        # Always wrap the doc-string.
-                        if (hint_docstring := hints.get('doc-string')) is not None:
-                            # NOTE: no support for evaluating EMACS-lisp from Python
-                            # (so no support for symbol types).
-                            if isinstance(hint_docstring, int):
-                                node_parent.index_wrap_hint = min(node_parent.index_wrap_hint, hint_docstring)
+                # First symbol counts for 1, another since wrapping takes place after this argument.
+                node_parent.index_wrap_hint = nargs_min + 1
 
-                        if (hint_group := hints.get('group')) is not None:
-                            assert isinstance(hint_group, list) and len(hint_group) == 2
-                            group_beg, group_len = hint_group
-                            assert isinstance(group_beg, int)
-                            assert isinstance(group_len, int)
-                            if len(node_parent.nodes_only_code) > group_beg + group_len + 1:
-                                node_parent.index_wrap_hint = group_beg + group_len + 1
+                # Wrap the first argument, instead of the last argument
+                # so all arguments are at an equal level as having the last
+                # argument split from the rest doesn't signify an important difference.
+                if symbol_type == 'func':
+                    if hint_indent is None:
+                        if hints is not None and hints.get('break_point') != 'overflow':
+                            if node_parent.index_wrap_hint >= len(node_parent.nodes_only_code):
+                                node_parent.index_wrap_hint = 1
+
+                elif symbol_type == 'macro':
+                    if nargs_max == 'many':
+                        # So (with ...) macros don't keep the first argument aligned.
+                        node_parent.wrap_all_or_nothing_hint = True
+                        hints['break_point'] = 'overflow'
+
+                elif symbol_type == 'special':
+                    # Used for special forms `unwind-protect`, `progn` .. etc.
+                    node_parent.wrap_all_or_nothing_hint = True
+                    if hints is None:
+                        hints = {}
+                    if 'break' not in hints:
+                        hints['break'] = 'always'
+
+                if hints:
+                    # Always wrap the doc-string.
+                    if (hint_docstring := hints.get('doc-string')) is not None:
+                        # NOTE: no support for evaluating EMACS-lisp from Python
+                        # (so no support for symbol types).
+                        if isinstance(hint_docstring, int):
+                            node_parent.index_wrap_hint = min(node_parent.index_wrap_hint, hint_docstring)
+
+                    if (hint_group := hints.get('group')) is not None:
+                        assert isinstance(hint_group, list) and len(hint_group) == 2
+                        group_beg, group_len = hint_group
+                        assert isinstance(group_beg, int)
+                        assert isinstance(group_len, int)
+                        if len(node_parent.nodes_only_code) > group_beg + group_len + 1:
+                            node_parent.index_wrap_hint = group_beg + group_len + 1
+                        else:
+                            # Group not in use.
+                            del hints['group']
+
+                    if cfg.use_wrap:
+                        # Process per-argument formatting rules.
+                        if use_native:
+                            args_hints = hints.get('args_native')
+                            if args_hints is None:
+                                args_hints = hints.get('args')
+                        else:
+                            args_hints = hints.get('args')
+                        if args_hints is not None:
+                            apply_args_hints(cfg, node_parent, args_hints)
+
+                        if (val := hints.get('break')) is not None:
+                            if val == 'always':
+                                apply_relaxed_wrap(node_parent, cfg.style)
+                            elif val == 'multi':
+                                apply_relaxed_wrap_when_multiple_args(node_parent, cfg.style)
+                            elif val == 'to_wrap':  # Default
+                                pass
                             else:
-                                # Group not in use.
-                                del hints['group']
-
-                        if cfg.use_wrap:
-                            if (val := hints.get('break')) is not None:
-                                if val == 'always':
-                                    apply_relaxed_wrap(node_parent, cfg.style)
-                                elif val == 'multi':
-                                    apply_relaxed_wrap_when_multiple_args(node_parent, cfg.style)
-                                elif val == 'to_wrap':  # Default
-                                    pass
-                                else:
-                                    raise FmtException((
-                                        'unknown "break" for {:s}, expected a value in '
-                                        '["always", "multi", "to_wrap"]'
-                                    ).format(node.data))
-                else:
-                    if LOG_MISSING_DEFS is not None:
-                        with open(LOG_MISSING_DEFS, 'a', encoding='utf-8') as fh:
-                            fh.write('Missing: {:s}\n'.format(node.data))
+                                raise FmtException((
+                                    'unknown "break" for {:s}, expected a value in '
+                                    '["always", "multi", "to_wrap"]'
+                                ).format(node.data))
+            else:
+                if LOG_MISSING_DEFS is not None:
+                    with open(LOG_MISSING_DEFS, 'a', encoding='utf-8') as fh:
+                        fh.write('Missing: {:s}\n'.format(node.data))
 
     if wrap_locked:
         if not node_parent.wrap_locked:
@@ -902,6 +923,26 @@ class FmtDefs:
                     continue
 
                 self.fn_arity.update(functions_from_json)
+
+                # Resolve aliases (string values referencing another entry).
+                for key, val in functions_from_json.items():
+                    if isinstance(val, str):
+                        target: Any = val
+                        visited: set[str] = set()
+                        while isinstance(target, str):
+                            if target in visited:
+                                target = None
+                                break
+                            visited.add(target)
+                            target = self.fn_arity.get(target)
+                        if target is not None:
+                            self.fn_arity[key] = target
+                        else:
+                            sys.stderr.write(
+                                'JSON definition: alias {!r} -> {!r} not found in {!r}!\n'.format(
+                                    key, val, filepath,
+                                )
+                            )
 
 
 class FmtWriteCtx:
