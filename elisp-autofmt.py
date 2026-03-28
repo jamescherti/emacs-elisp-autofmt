@@ -451,7 +451,7 @@ def scan_used_fn_defs(defs: FmtDefs, node_parent: NdSexp, fn_used: set[str]) -> 
     if node_parent.nodes_only_code:
         node = node_parent.nodes_only_code[0]
         # When `is_data`, the `fn_arity` value should be ignored.
-        if isinstance(node, NdSymbol) and (not node_parent.hints.get("is_data")):
+        if isinstance(node, NdSymbol) and (not node_parent.hints.get('is_data')):
             symbol = node.data
             len_prev = len(fn_used)
             fn_used.add(symbol)
@@ -710,7 +710,7 @@ def apply_rules_recursive(cfg: FmtConfig, node_parent: NdSexp) -> None:
             data_strip = node.data.rstrip('-*')
             node_parent.index_wrap_hint = 1
             # First lookup built-in definitions, if they exist.
-            if node_parent.hints.get("is_data"):
+            if node_parent.hints.get('is_data'):
                 pass
             elif (fn_data := (cfg.defs.fn_arity.get(data_strip) or cfg.defs.fn_arity.get(node.data))) is not None:
                 # May be `FnArity` or a list.
@@ -1114,7 +1114,7 @@ class NdSexp(Node):
         '''
         Return the ``FnArity`` from the first argument of this S-expressions symbol (if it is a symbol).
         '''
-        if self.nodes_only_code and (not self.hints.get("is_data")):
+        if self.nodes_only_code and (not self.hints.get('is_data')):
             node = self.nodes_only_code[0]
             if isinstance(node, NdSymbol):
                 return defs.fn_arity.get(node.data)
@@ -1125,7 +1125,7 @@ class NdSexp(Node):
         Return true if this may be a function call signature.
         '''
         if not allow_data:
-            if self.hints.get("is_data"):
+            if self.hints.get('is_data'):
                 return False
 
         if self.nodes_only_code:
@@ -2825,7 +2825,7 @@ def diff_range_calc(data_src: str, data_dst: str) -> tuple[str, int, int]:
 
     # The buffers are a complete match.
     if i + 1 == data_len_min and len(data_src) == len(data_dst):
-        return "", -1, -1
+        return '', -1, -1
 
     ofs_beg = max(0, i - 1)
     i = len(data_src) - 1
@@ -3214,9 +3214,9 @@ def format_file(
 
         if diff_ofs_beg == -1 and diff_ofs_end == -1:
             # No change.
-            sys.stdout.write("(-1 . -1)\n")
+            sys.stdout.write('(-1 . -1)\n')
         else:
-            sys.stdout.write("({:d} . {:d})\n".format(
+            sys.stdout.write('({:d} . {:d})\n'.format(
                 diff_ofs_beg + 1,
                 (len(diff_range_data_src) - diff_ofs_end) + 1,
             ))
