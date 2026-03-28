@@ -15,6 +15,9 @@ BASE_DIR = os.path.normpath(os.path.join(THIS_DIR, '..'))
 
 EMACS_BIN = "emacs"
 
+# When set, use this binary instead of the Python script (e.g. the Rust port).
+ELISP_AUTOFMT_BIN = os.environ.get("ELISP_AUTOFMT_BIN", "")
+
 # Re-format the test data, use this when an intentional change in formatting has been made.
 UPDATE_TEST_DATA = False
 
@@ -23,6 +26,9 @@ def emacs_elisp_autofmt_file_as_str(filepath: str) -> str:
     """
     Take a path and return a string representing the formatted text.
     """
+    bin_setq = (
+        '(setq elisp-autofmt-bin "{:s}")'.format(ELISP_AUTOFMT_BIN) if ELISP_AUTOFMT_BIN else ""
+    )
     cmd = (
         EMACS_BIN,
         "--batch",
@@ -32,6 +38,7 @@ def emacs_elisp_autofmt_file_as_str(filepath: str) -> str:
             "(progn"
             # The extension is `.data`, so the mode needs to be activated.
             "(setq buffer-undo-list t)"
+            + bin_setq +
             "(setq elisp-autofmt-style 'fixed)"
             "(setq elisp-autofmt-debug-mode t)"
             "(elisp-autofmt-buffer)"

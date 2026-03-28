@@ -1,8 +1,22 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+.DEFAULT_GOAL := build
+
 PYTHON ?= python
 
-test: FORCE  # Run the tests.
+ifdef USE_PORT_RUST
+  ELISP_AUTOFMT_BIN ?= $(CURDIR)/port_rust/target/release/elisp-autofmt
+  export ELISP_AUTOFMT_BIN
+endif
+
+build: FORCE  # Build the Rust port (release).
+	cargo build --release --manifest-path=port_rust/Cargo.toml
+
+test: FORCE  # Run the tests (Python, then Rust).
+	$(MAKE) test_impl
+	USE_PORT_RUST=1 $(MAKE) test_impl
+
+test_impl: FORCE
 	$(PYTHON) tests/test_full_compare.py
 	$(PYTHON) tests/test_generate_defs.py
 	$(PYTHON) tests/test_unit.py
@@ -21,7 +35,8 @@ check_pylint: FORCE
 check_flake8: FORCE
 	flake8 elisp-autofmt.py elisp-autofmt-cmd.py --max-line-length=120
 
-format: FORCE  # Run autopep8 on the Python source.
+format: FORCE  # Run rustfmt on the Rust port.
+	find port_rust/src -name '*.rs' -exec rustfmt {} +
 	autopep8 --in-place elisp-autofmt.py elisp-autofmt-cmd.py
 
 check_ruff: FORCE
@@ -32,17 +47,23 @@ check_vulture: FORCE
 
 help: FORCE  # Print available targets and variables.
 	@echo "Targets:"
+	@echo "  build           Build the Rust port (release, default)."
 	@echo "  test            Run the test suite."
 	@echo "  overrides       Generate JSON from Python source."
 	@echo "  check_mypy      Run mypy strict type checking."
 	@echo "  check_pylint    Run pylint."
 	@echo "  check_flake8    Run flake8."
 	@echo "  check_ruff      Run ruff."
-	@echo "  format          Run autopep8 formatting."
+	@echo "  format          Run Rust & Python auto-formatting."
 	@echo "  check_vulture   Run vulture (unused code detection)."
 	@echo "  help            Print this help."
 	@echo ""
 	@echo "Variables:"
 	@echo "  PYTHON           Python interpreter (default: python)."
+	@echo "  USE_PORT_RUST    When set (e.g. USE_PORT_RUST=1), run tests"
+	@echo "                   using the Rust port instead of Python."
+	@echo "  ELISP_AUTOFMT_BIN  Path to the Rust binary, used when"
+	@echo "                   USE_PORT_RUST is set (default:"
+	@echo "                   port_rust/target/release/elisp-autofmt)."
 
 FORCE:

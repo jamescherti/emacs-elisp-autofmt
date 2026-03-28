@@ -131,6 +131,12 @@ Otherwise you can set this to a user defined function."
 When nil, the default Python command is used."
   :type '(choice (const nil) string))
 
+(defcustom elisp-autofmt-bin nil
+  "When non-nil, use this binary instead of the Python script.
+
+The binary is called directly (no Python interpreter needed)."
+  :type '(choice (const nil) string))
+
 (defcustom elisp-autofmt-cache-directory
   (locate-user-emacs-file "elisp-autofmt-cache" ".elisp-autofmt-cache")
   "The directory to store cache data."
@@ -212,6 +218,17 @@ useful for systems that patch the SHEBANG for a custom Python location."
       (list))))
    (t
     (list elisp-autofmt-python-bin))))
+
+(defun elisp-autofmt--command-prefix ()
+  "Return the command prefix and binary as a list.
+
+When `elisp-autofmt-bin' is set, return just the Rust binary (no Python).
+Otherwise return the Python command prefix and the Python script."
+  (cond
+   (elisp-autofmt-bin
+    (list elisp-autofmt-bin))
+   (t
+    (append (elisp-autofmt--python-commands-or-empty) (list elisp-autofmt--bin)))))
 
 (defun elisp-autofmt--python-env-prepend (env)
   "Return a new environment prepended to ENV."
@@ -901,11 +918,9 @@ Return the cache name only (no directory)."
 
       (let ((command-with-args
              (append
-              ;; Python command (or empty to directly execute the script)
-              (elisp-autofmt--python-commands-or-empty)
-              ;; Main command.
+              ;; Formatter command (Rust binary or Python script).
+              (elisp-autofmt--command-prefix)
               (list
-               elisp-autofmt--bin
                "--gen-defs"
                filepath
                (expand-file-name filename-cache-name-full))))
@@ -1158,11 +1173,9 @@ Argument IS-INTERACTIVE is set when running interactively."
 
          (command-with-args
           (append
-           ;; Python command.
-           (elisp-autofmt--python-commands-or-empty)
-           ;; Main command.
+           ;; Formatter command (Rust binary or Python script).
+           (elisp-autofmt--command-prefix)
            (list
-            elisp-autofmt--bin
             ;; No messages.
             "--quiet"
             ;; Don't use the file, use the stdin instead.

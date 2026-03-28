@@ -24,6 +24,9 @@ BASE_DIR = os.path.normpath(os.path.join(THIS_DIR, '..'))
 
 EMACS_BIN = "emacs"
 
+# When set, use this binary instead of the Python script (e.g. the Rust port).
+ELISP_AUTOFMT_BIN = os.environ.get("ELISP_AUTOFMT_BIN", "")
+
 # Fancy + useful delta output.
 USE_DELTA_DIFF = shutil.which("delta") is not None
 
@@ -44,6 +47,10 @@ def emacs_elisp_autofmt_str_as_str(
         filepath_temp = os.path.join(temp_dir, "elisp_autofmt_unit_test.el")
         with open(filepath_temp, 'w', encoding='utf-8') as fh:
             fh.write(input_str)
+
+        bin_setq = (
+            '(setq elisp-autofmt-bin "{:s}")'.format(ELISP_AUTOFMT_BIN) if ELISP_AUTOFMT_BIN else ""
+        )
         cmd = (
             EMACS_BIN,
             "--batch",
@@ -53,6 +60,7 @@ def emacs_elisp_autofmt_str_as_str(
                 "(progn"
                 # The extension is `.data`, so the mode needs to be activated.
                 "(setq buffer-undo-list t)"
+                + bin_setq +
                 "(setq-local fill-column " + str(fill_column) + ")"
                 "(setq elisp-autofmt-style '" + style + ")"
                 "(setq elisp-autofmt-debug-mode t)"
@@ -108,8 +116,13 @@ class ELispAutoFormat(unittest.TestCase):
             raise self.failureException(
                 "Expected empty stderr:\n" + stderr.decode('utf-8'),
             )
-        else:
-            self.assertEqual(stderr, stderr_expect)
+        elif stderr_expect:
+            if ELISP_AUTOFMT_BIN:
+                # Error message wording may differ between Python and Rust,
+                # check that an error was reported rather than matching exactly.
+                self.assertIn(b'error code 1', stderr)
+            else:
+                self.assertEqual(stderr, stderr_expect)
 
 
 class CompareFormatNOP(ELispAutoFormat):
