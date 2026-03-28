@@ -84,110 +84,6 @@ def is_hash_prefix_special_case(text: str) -> bool:
 
 
 # ------------------------------------------------------------------------------
-# Line Length Checks
-
-def calc_over_long_line_score(data: str, fill_column: int, trailing_parens: int, line_terminate: int) -> int:
-    '''
-    The resulting score is zero when all values are within the fill column.
-    Otherwise a score will be returned which is used to compare the state of wrapped lines
-    (bigger is worse).
-    '''
-
-    # This is the accumulated ``2 ** overflow``.
-    # Note that the power is used so breaking a single line into two which both overflow
-    # return a better (lower) score than a single line that overflows.
-
-    # Step over `\n` characters instead of `data.split('\n')`
-    # so consecutive newlines can be handled separately.
-    line_step = 0
-    i = 0
-
-    score = 0
-    if line_terminate != -1:
-        while line_step != -1:
-            line_step_next = data.find('\n', line_step)
-            if line_step_next == -1:
-                line_length = len(data) - line_step
-                line_step = -1
-            else:
-                line_length = line_step_next - line_step
-                line_step = line_step_next + 1
-
-            if line_terminate == i:
-                line_length += trailing_parens
-                if line_length > fill_column:
-                    score += 2 ** (line_length - fill_column)
-                break
-            if line_length > fill_column:
-                score += 2 ** (line_length - fill_column)
-            i += 1
-    else:
-        while line_step != -1:
-            line_step_next = data.find('\n', line_step)
-            if line_step_next == -1:
-                line_length = len(data) - line_step
-                line_step = -1
-            else:
-                line_length = line_step_next - line_step
-                line_step = line_step_next + 1
-
-            if line_length > fill_column:
-                score += 2 ** (line_length - fill_column)
-            i += 1
-
-    return score
-
-
-def calc_over_long_line_length_test(data: str, fill_column: int, trailing_parens: int, line_terminate: int) -> int:
-    '''
-    Return zero when all lines are within the ``fill_column``, otherwise 1.
-
-    Even though this logically returns a boolean,
-    use an int type since this is used by logic that calculates a score,
-    and the return value from this function is part of that score.
-    '''
-
-    # Step over `\n` characters instead of `data.split('\n')`
-    # so multiple characters are handled separately.
-    line_step = 0
-    i = 0
-
-    if line_terminate != -1:
-        while line_step != -1:
-            line_step_next = data.find('\n', line_step)
-            if line_step_next == -1:
-                line_length = len(data) - line_step
-                line_step = -1
-            else:
-                line_length = line_step_next - line_step
-                line_step = line_step_next + 1
-
-            if line_terminate == i:
-                line_length += trailing_parens
-                if line_length > fill_column:
-                    return 1
-                break
-            if line_length > fill_column:
-                return 1
-            i += 1
-    else:
-        while line_step != -1:
-            line_step_next = data.find('\n', line_step)
-            if line_step_next == -1:
-                line_length = len(data) - line_step
-                line_step = -1
-            else:
-                line_length = line_step_next - line_step
-                line_step = line_step_next + 1
-
-            if line_length > fill_column:
-                return 1
-            i += 1
-
-    return 0
-
-
-# ------------------------------------------------------------------------------
 # Formatting Utilities
 
 def apply_comment_force_newline(root: NdSexp) -> None:
@@ -1587,17 +1483,16 @@ class NdSexp(Node):
             if isinstance(node, NdSexp):
                 node.finalize_style(cfg)
 
-    def fmt_check_exceeds_column_max(
+    def fmt_check_exceeds_column_max_and_score(
             self,
             cfg: FmtConfig,
             level: int,
             trailing_parens: int,
             *,
-            calc_score: bool,
             test_node_terminate: Node | None = None,
     ) -> int:
         '''
-        :arg calc_score: When true, the return value is a score.
+        Return a score for how much lines exceed the fill column (bigger is worse).
         '''
         if cfg.fill_column == 0:
             raise RuntimeError('internal error, this should not be called')
@@ -1607,80 +1502,40 @@ class NdSexp(Node):
         level = 0
         _ctx = FmtWriteCtx(cfg)
 
-        # Avoid writing the string:
-        # Either calculate a score or early exit with an exception on the first over-length line found.
-        # This block can be removed without causing any problems, it just avoids some excessive work.
-        if test_node_terminate is None:
+        # Score or early-exit without building a string
+        # Works for both with and without test_node_terminate.
+        line_length = 0
+        score = 0
 
-            line_length = 0
-            score = 0
+        # Accumulate a score.
 
-            if calc_score:
-                # Accumulate a score.
-
-                def write_fn_fast(text: str) -> None:
-                    nonlocal line_length
-                    nonlocal score
-                    i = text.find('\n')
-                    if i == -1:
-                        line_length += len(text)
-                    else:
-                        i_prev = 0
-                        while True:
-                            line_length += i - i_prev
-                            if line_length > fill_column:
-                                score += 2 ** (line_length - fill_column)
-
-                            i_prev = i + 1
-                            i = text.find('\n', i_prev)
-                            if i == -1:
-                                line_length = len(text) - i_prev
-                                break
-                            line_length = 0
-
-                self.fmt_with_terminate_node(_ctx, write_fn_fast, level, test=True)
-                line_length += trailing_parens
-                if line_length > fill_column:
-                    score += 2 ** (line_length - fill_column)
+        def write_fn_fast(text: str) -> None:
+            nonlocal line_length
+            nonlocal score
+            i = text.find('\n')
+            if i == -1:
+                line_length += len(text)
             else:
-                # Simple, detect if the line length is exceeded.
-                # (score is effectively a boolean).
+                i_prev = 0
+                while True:
+                    line_length += i - i_prev
+                    if line_length > fill_column:
+                        score += 2 ** (line_length - fill_column)
 
-                def write_fn_fast(text: str) -> None:
-                    nonlocal line_length
-                    i = text.find('\n')
+                    i_prev = i + 1
+                    i = text.find('\n', i_prev)
                     if i == -1:
-                        line_length += len(text)
-                        if line_length > fill_column:
-                            raise FmtExceptionEarlyExit
-                    else:
-                        i_prev = 0
-                        while True:
-                            line_length += i - i_prev
-                            if line_length > fill_column:
-                                raise FmtExceptionEarlyExit
+                        line_length = len(text) - i_prev
+                        break
+                    line_length = 0
 
-                            i_prev = i + 1
-                            i = text.find('\n', i_prev)
-                            if i == -1:
-                                line_length = len(text) - i_prev
-                                break
-                            line_length = 0
+        self.fmt_with_terminate_node(
+            _ctx, write_fn_fast, level, test=True,
+            test_node_terminate=test_node_terminate,
+        )
 
-                try:
-                    self.fmt_with_terminate_node(_ctx, write_fn_fast, level, test=True)
-                except FmtExceptionEarlyExit:
-                    score = 1
-                if line_length + trailing_parens > fill_column:
-                    score = 1
-
-            return score
-
-        _data: list[str] = []
-        write_fn = _data.append
-
-        self.fmt_with_terminate_node(_ctx, write_fn, level, test=True, test_node_terminate=test_node_terminate)
-
+        # trailing_parens is only added when line_terminate is set
+        # (the terminate node is on the last formatted line).
         line_terminate = -1
         if not cfg.use_trailing_parens:
             if _ctx.line_terminate == _ctx.line:
@@ -1688,11 +1543,106 @@ class NdSexp(Node):
             elif test_node_terminate is None:
                 line_terminate = _ctx.line
 
-        data = ''.join(_data)
+        if line_terminate != -1:
+            line_length += trailing_parens
+        if line_length > fill_column:
+            score += 2 ** (line_length - fill_column)
 
+        return score
+
+    def fmt_check_exceeds_column_max(
+            self,
+            cfg: FmtConfig,
+            level: int,
+            trailing_parens: int,
+            *,
+            test_node_terminate: Node | None = None,
+    ) -> bool:
+        '''
+        Return true when any lines exceed the fill column.
+        '''
+        if cfg.fill_column == 0:
+            raise RuntimeError('internal error, this should not be called')
+
+        # Simple optimization, don't calculate excess white-space.
+        fill_column = cfg.fill_column - level
+        level = 0
+        _ctx = FmtWriteCtx(cfg)
+
+        # Score or early-exit without building a string.
+        # Works for both with and without test_node_terminate.
+        line_length = 0
+        score = False
+
+        # Simple, detect if the line length is exceeded.
+        # (score is effectively a boolean).
+
+        def write_fn_fast(text: str) -> None:
+            nonlocal line_length
+            i = text.find('\n')
+            if i == -1:
+                line_length += len(text)
+                if line_length > fill_column:
+                    raise FmtExceptionEarlyExit
+            else:
+                i_prev = 0
+                while True:
+                    line_length += i - i_prev
+                    if line_length > fill_column:
+                        raise FmtExceptionEarlyExit
+
+                    i_prev = i + 1
+                    i = text.find('\n', i_prev)
+                    if i == -1:
+                        line_length = len(text) - i_prev
+                        break
+                    line_length = 0
+
+        try:
+            self.fmt_with_terminate_node(
+                _ctx, write_fn_fast, level, test=True,
+                test_node_terminate=test_node_terminate,
+            )
+        except FmtExceptionEarlyExit:
+            score = True
+
+        if score is False:
+            line_terminate = -1
+            if not cfg.use_trailing_parens:
+                if _ctx.line_terminate == _ctx.line:
+                    line_terminate = _ctx.line_terminate
+                elif test_node_terminate is None:
+                    line_terminate = _ctx.line
+
+            if line_terminate != -1:
+                line_length += trailing_parens
+            if line_length > fill_column:
+                score = True
+
+        return score
+
+    def fmt_check_exceeds_column_max_maybe_score(
+            self,
+            cfg: FmtConfig,
+            level: int,
+            trailing_parens: int,
+            *,
+            test_node_terminate: Node | None,
+            calc_score: bool,
+    ) -> int:
         if calc_score:
-            return calc_over_long_line_score(data, fill_column, trailing_parens, line_terminate)
-        return calc_over_long_line_length_test(data, fill_column, trailing_parens, line_terminate)
+            return self.fmt_check_exceeds_column_max_and_score(
+                cfg,
+                level,
+                trailing_parens,
+                test_node_terminate=test_node_terminate,
+            )
+        return int(self.fmt_check_exceeds_column_max(
+            cfg,
+            level,
+            trailing_parens,
+            test_node_terminate=test_node_terminate,
+        ))
 
     def fmt(self,
             ctx: FmtWriteCtx,
@@ -1875,7 +1825,7 @@ def fmt_solver_fill_column_wrap_relaxed(
     Perform relaxed wrapping for blocks where any lines exceed the fill-column.
     '''
     # First be relaxed, then again if it fails.
-    if node_parent.fmt_check_exceeds_column_max(cfg, level, trailing_parens, calc_score=False):
+    if node_parent.fmt_check_exceeds_column_max(cfg, level, trailing_parens):
 
         if cfg.fill_column != 0:
             if not node_parent.wrap_all_or_nothing_hint:
@@ -1914,11 +1864,10 @@ def fmt_solver_fill_column_wrap_each_argument(
     assert i > 0
 
     node = node_parent.nodes_only_code[i]
-    score_init = node_parent.fmt_check_exceeds_column_max(
+    score_init = node_parent.fmt_check_exceeds_column_max_and_score(
         cfg,
         level,
         trailing_parens,
-        calc_score=True,
         test_node_terminate=node,
     )
 
@@ -1949,7 +1898,6 @@ def fmt_solver_fill_column_wrap_each_argument(
                     cfg,
                     level,
                     trailing_parens,
-                    calc_score=False,
                     test_node_terminate=node,
                 ):
                     # Imply 'node_parent.wrap_all_or_nothing_hint', even when not set.
@@ -1973,11 +1921,10 @@ def fmt_solver_fill_column_wrap_each_argument(
 
         i = min(node_parent.index_wrap_hint, i_last)
         node = node_parent.nodes_only_code[i]
-        score_test = node_parent.fmt_check_exceeds_column_max(
+        score_test = node_parent.fmt_check_exceeds_column_max_and_score(
             cfg,
             level,
             trailing_parens,
-            calc_score=True,
             test_node_terminate=node,
         )
 
@@ -1997,19 +1944,17 @@ def fmt_solver_fill_column_wrap_each_argument(
     if cfg.style.use_native:
         node = node_parent.nodes_only_code[1]
         if not node.force_newline:
-            score_init = node_parent.fmt_check_exceeds_column_max(
+            score_init = node_parent.fmt_check_exceeds_column_max_and_score(
                 cfg,
                 level,
                 trailing_parens,
-                calc_score=True,
             )
             if score_init:
                 node.force_newline = True
-                score_test = node_parent.fmt_check_exceeds_column_max(
+                score_test = node_parent.fmt_check_exceeds_column_max_and_score(
                     cfg,
                     level,
                     trailing_parens,
-                    calc_score=True,
                 )
                 if score_test < score_init:
                     # Success, don't exclude.
@@ -2111,11 +2056,10 @@ def fmt_solver_fill_column_unwrap_aggressive(
         # It's possible there are no new states worth testing.
         if nodes_recursive:
             # Calculate this before making the first change.
-            parent_score_curr = node_parent.fmt_check_exceeds_column_max(
+            parent_score_curr = node_parent.fmt_check_exceeds_column_max_and_score(
                 cfg,
                 level,
                 trailing_parens,
-                calc_score=True,
             )
             if parent_score_curr == 0:
                 calc_score = False
@@ -2125,10 +2069,11 @@ def fmt_solver_fill_column_unwrap_aggressive(
                 node.newline_state_set(state_test)
 
             fmt_solver_newline_constraints_apply_recursive(node_parent, cfg, check_parent_multiline=True)
-            parent_score_test = node_parent.fmt_check_exceeds_column_max(
+            parent_score_test = node_parent.fmt_check_exceeds_column_max_maybe_score(
                 cfg,
                 level,
                 trailing_parens,
+                test_node_terminate=None,
                 calc_score=calc_score,
             )
             if parent_score_test <= parent_score_curr:
@@ -2182,10 +2127,11 @@ def fmt_solver_fill_column_unwrap_test_state(
             node.newline_state_set(state_curr)
             return None
 
-    parent_score_test = node_parent.fmt_check_exceeds_column_max(
+    parent_score_test = node_parent.fmt_check_exceeds_column_max_maybe_score(
         cfg,
         level,
         trailing_parens,
+        test_node_terminate=None,
         # If the current state has no over-length lines (such as long comments).
         # There is no need to do extra work. Any over-long line caused by the state being
         # tested can immediately be considered an error and early exit.
@@ -2444,11 +2390,10 @@ def fmt_solver_fill_column_unwrap_recursive(
 
             # Calculate the score to compare new states to.
             if parent_score_curr == -1:
-                parent_score_curr = node_parent.fmt_check_exceeds_column_max(
+                parent_score_curr = node_parent.fmt_check_exceeds_column_max_and_score(
                     cfg,
                     level,
                     trailing_parens,
-                    calc_score=True,
                 )
 
             # Attempt to load or calculate a better state
